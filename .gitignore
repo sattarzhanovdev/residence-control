@@ -1,0 +1,13 @@
+# Секреты — никогда не коммитить
+пароли.txt
+devices.json
+config.json
+go2rtc*.yaml
+tls/
+data/
+*.pem
+
+# Локальное
+.claude/
+node_modules/
+*.log

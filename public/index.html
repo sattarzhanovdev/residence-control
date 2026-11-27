@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Домофоны</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <!-- ===== боковое меню ===== -->
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#/overview">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="7" r="2" fill="currentColor"/><path d="M9 13h6M9 16.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Домофоны</span>
+    </a>
+
+    <label class="switcher">
+      <span>Текущий домофон</span>
+      <select id="devSel" aria-label="Текущий домофон"></select>
+    </label>
+
+    <nav class="nav">
+      <a data-route="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Обзор</a>
+      <a data-route="video"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3z"/></svg>Видео</a>
+      <a data-route="users"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Жители</a>
+      <a data-route="events"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>Журнал</a>
+      <a data-route="device"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Устройство</a>
+      <div class="nav-sep">Администрирование</div>
+      <a data-route="devices"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 17h6"/></svg>Домофоны</a>
+      <a data-route="settings"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 018 0v3"/></svg>Доступ</a>
+    </nav>
+
+    <div class="sidebar-foot">
+      <button class="btn ghost" id="logoutBtn" hidden>Выйти</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <!-- ===== рабочая область ===== -->
+  <div class="content">
+    <header class="topbar">
+      <button class="btn icon menu-btn" id="menuBtn" aria-label="Меню">☰</button>
+      <div class="page-title">
+        <h1 id="pageTitle">Обзор</h1>
+        <p id="pageSub"></p>
+      </div>
+      <div class="page-actions">
+        <button class="btn" data-for="overview" id="ovRefresh">Обновить</button>
+        <button class="btn" data-for="devices" id="refreshAll">Проверить все</button>
+        <button class="btn primary" data-for="devices" id="addBtn">Добавить домофон</button>
+        <button class="btn primary" data-for="users" id="addUserBtn">Добавить жителя</button>
+        <button class="btn primary" data-for="video" data-open-current="1">Открыть дверь</button>
+      </div>
+    </header>
+
+    <div class="call-banner" id="callBanner" hidden>
+      <span class="ring">🔔</span>
+      <div><b id="callTitle">Звонят в домофон</b><div class="muted" id="callDev"></div></div>
+      <span class="spacer"></span>
+      <button class="btn primary" id="callOpen">Открыть дверь</button>
+      <button class="btn" id="callAnswer">Ответить</button>
+      <button class="btn" id="callHangup">Сбросить</button>
+    </div>
+
+    <!-- нет домофонов -->
+    <section class="page" id="page-empty" hidden>
+      <div class="empty">
+        <h2>Пока нет домофонов</h2>
+        <p>Добавьте первый по его IP-адресу.</p>
+        <button class="btn primary" onclick="openForm()">Добавить домофон</button>
+      </div>
+    </section>
+
+    <!-- обзор -->
+    <section class="page" id="page-overview" hidden>
+      <div class="kpis">
+        <div class="kpi"><span class="kpi-label">На связи</span><span class="kpi-value" id="kOnline">—</span><span class="kpi-note" id="kOnlineNote"></span></div>
+        <div class="kpi"><span class="kpi-label">Жителей</span><span class="kpi-value" id="kUsers">—</span><span class="kpi-note">во всех домофонах</span></div>
+        <div class="kpi"><span class="kpi-label">Карт</span><span class="kpi-value" id="kCards">—</span><span class="kpi-note" id="kFaces"></span></div>
+        <div class="kpi"><span class="kpi-label">Событий сегодня</span><span class="kpi-value" id="kEvents">—</span><span class="kpi-note" id="kEventsNote"></span></div>
+      </div>
+      <div class="ov-grid">
+        <section class="panel span2">
+          <div class="panel-head"><h3>Камеры</h3><span class="muted">обновляются каждые 10 с</span></div>
+          <div class="cams" id="cams"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Быстрое открытие</h3></div>
+          <ul class="quick" id="quickList"></ul>
+        </section>
+        <section class="panel span3">
+          <div class="panel-head"><h3>Последние события</h3><a href="#/events" id="ovAllEvents">Весь журнал ›</a></div>
+          <ul class="events compact" id="ovEvents"></ul>
+        </section>
+      </div>
+    </section>
+
+    <!-- видео -->
+    <section class="page" id="page-video" hidden>
+      <div class="video-wrap" id="videoWrap">
+        <video id="video" playsinline autoplay muted></video>
+        <img id="snap" alt="Снимок с камеры домофона" hidden>
+        <div class="video-msg" id="videoMsg">Подключение…</div>
+        <span class="live-badge" id="liveBadge" hidden>LIVE</span>
+      </div>
+      <div class="video-controls">
+        <button class="btn primary big" data-open="1">Открыть дверь 1</button>
+        <button class="btn big" data-open="2">Дверь 2</button>
+        <span class="spacer"></span>
+        <button class="btn" id="soundBtn">Звук выкл.</button>
+        <button class="btn" id="talkBtn">Говорить</button>
+        <button class="btn" id="modeBtn">Режим: видео</button>
+        <button class="btn icon" id="shotBtn" title="Сохранить снимок">📷</button>
+        <button class="btn icon" id="fsBtn" title="Во весь экран">⛶</button>
+      </div>
+      <p class="hint" id="talkHint" hidden></p>
+    </section>
+
+    <!-- жители -->
+    <section class="page" id="page-users" hidden>
+      <div class="toolbar">
+        <input id="userSearch" type="search" placeholder="Поиск по имени, номеру, квартире">
+        <span id="usersInfo" class="muted"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Имя</th><th>Кв.</th><th>Этаж</th><th>Доступ</th><th>Карты</th><th>Лицо</th><th>PIN</th><th></th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+      <div class="pager"><button class="btn" id="usersPrev">‹ Назад</button><button class="btn" id="usersNext">Вперёд ›</button></div>
+    </section>
+
+    <!-- журнал -->
+    <section class="page" id="page-events" hidden>
+      <div class="toolbar wrap">
+        <label class="inline">С <input type="date" id="evFrom"></label>
+        <label class="inline">По <input type="date" id="evTo"></label>
+        <button class="btn" id="evLoad">Показать</button>
+        <span class="muted" id="evInfo"></span>
+      </div>
+      <ul class="events" id="eventsList"></ul>
+      <div class="pager"><button class="btn" id="evNewer">‹ Новее</button><button class="btn" id="evOlder">Старее ›</button></div>
+    </section>
+
+    <!-- устройство -->
+    <section class="page" id="page-device" hidden>
+      <div class="dev-grid">
+        <section class="panel">
+          <h3>Информация</h3>
+          <dl class="kv" id="devInfo"><dt>Загрузка…</dt></dl>
+          <div class="btn-row"><button class="btn" id="editDevBtn">Изменить подключение</button></div>
+        </section>
+        <section class="panel">
+          <h3>Время</h3>
+          <dl class="kv">
+            <dt>На домофоне</dt><dd id="devTime">—</dd>
+            <dt>У вас</dt><dd id="myTime"></dd>
+          </dl>
+          <div class="btn-row"><button class="btn" id="syncTimeBtn">Синхронизировать</button></div>
+        </section>
+        <section class="panel">
+          <h3>Дверь</h3>
+          <label class="inline">Номер двери
+            <select id="doorSel"><option value="1">1</option><option value="2">2</option></select>
+          </label>
+          <div class="btn-row">
+            <button class="btn primary" data-door-cmd="open">Открыть</button>
+            <button class="btn" data-door-cmd="close">Закрыть / обычный режим</button>
+            <button class="btn" data-door-cmd="alwaysOpen">Всегда открыта</button>
+            <button class="btn" data-door-cmd="alwaysClose">Всегда закрыта</button>
+          </div>
+        </section>
+        <section class="panel">
+          <h3>Лифт</h3>
+          <div class="btn-row">
+            <button class="btn" data-door-cmd="visitorCallLadder">Вызвать лифт (гость)</button>
+            <button class="btn" data-door-cmd="householdCallLadder">Вызвать лифт (житель)</button>
+          </div>
+          <p class="hint">Работает, только если домофон подключён к контроллеру лифта.</p>
+          <h3>Обслуживание</h3>
+          <div class="btn-row"><button class="btn danger" id="rebootBtn">Перезагрузить домофон</button></div>
+          <p class="hint">Около минуты домофон будет недоступен.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- список домофонов -->
+    <section class="page" id="page-devices" hidden>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Поиск по названию или IP">
+        <span id="count" class="muted"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th></th><th>Название</th><th>Адрес</th><th>Модель</th><th>Дверь</th><th></th></tr></thead>
+          <tbody id="grid"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- доступ к панели -->
+    <section class="page" id="page-settings" hidden>
+      <form id="setForm" class="dev-grid">
+        <section class="panel">
+          <h3>Пароль панели</h3>
+          <p class="muted" id="passState"></p>
+          <label class="field">Новый пароль<input name="newPassword" type="password" autocomplete="new-password" placeholder="минимум 4 символа"></label>
+          <label class="check" id="clearPassRow"><input type="checkbox" name="clearPassword"> Убрать пароль</label>
+        </section>
+        <section class="panel">
+          <h3>Адреса панели</h3>
+          <div id="addrList" class="addr"></div>
+          <label class="check" id="remoteRow"><input type="checkbox" name="remote"> Открывать с телефона и других устройств (через Tailscale)</label>
+          <label class="check" id="autostartRow"><input type="checkbox" name="autostart"> Запускать вместе с Windows</label>
+        </section>
+        <div class="form-foot">
+          <p class="form-error" id="setError"></p>
+          <span class="spacer"></span>
+          <button type="button" class="btn danger" id="shutdownBtn">Выключить панель</button>
+          <button type="submit" class="btn primary">Сохранить</button>
+        </div>
+      </form>
+    </section>
+  </div>
+</div>
+
+<!-- форма домофона -->
+<dialog id="formDlg">
+  <form id="form" method="dialog">
+    <h2 id="formTitle">Новый домофон</h2>
+    <label>Название<input name="name" placeholder="Подъезд 1, калитка…" maxlength="80"></label>
+    <div class="row">
+      <label class="grow">IP-адрес<input name="ip" required placeholder="192.168.1.64"></label>
+      <label class="w-port">Порт<input name="port" type="number" min="1" max="65535" placeholder="80"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Протокол
+        <select name="protocol"><option value="http">HTTP</option><option value="https">HTTPS</option></select>
+      </label>
+      <label class="w-port">RTSP<input name="rtspPort" type="number" min="1" max="65535" placeholder="554"></label>
+      <label class="w-port">Дверь №<input name="door" type="number" min="1" max="16" value="1"></label>
+    </div>
+    <label>Логин<input name="user" value="admin" autocomplete="off"></label>
+    <label>Пароль<input name="pass" type="password" autocomplete="new-password" id="passInput"></label>
+    <p class="hint" id="passHint" hidden>Оставьте пустым, чтобы не менять пароль.</p>
+    <p class="form-error" id="formError"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" onclick="formDlg.close()">Отмена</button>
+      <button type="submit" class="btn primary" id="saveBtn">Сохранить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- житель -->
+<dialog id="userDlg" class="wide">
+  <form id="userForm">
+    <h2 id="userTitle">Новый житель</h2>
+    <label>Имя<input name="name" required maxlength="32" placeholder="Иванов Иван"></label>
+    <div class="row">
+      <label class="grow">Квартира<input name="room" type="number" min="1" max="9999"></label>
+      <label class="grow">Этаж<input name="floor" type="number" min="0" max="999"></label>
+      <label class="grow">PIN-код<input name="pin" inputmode="numeric" pattern="\d{4,8}" maxlength="8" placeholder="4–8 цифр" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Доступ с<input name="begin" type="date"></label>
+      <label class="grow">Доступ по<input name="end" type="date"></label>
+    </div>
+    <p class="hint" id="pinHint" hidden>PIN-код домофон не показывает. Оставьте поле пустым, чтобы не менять его.</p>
+    <p class="form-error" id="userError"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" onclick="userDlg.close()">Закрыть</button>
+      <button type="submit" class="btn primary" id="userSave">Сохранить</button>
+    </div>
+    <div id="userExtra" hidden>
+      <fieldset class="block">
+        <legend>Карты</legend>
+        <ul class="chips" id="cardList"></ul>
+        <div class="row">
+          <input id="cardInput" placeholder="Номер карты" maxlength="32" class="grow">
+          <button type="button" class="btn" id="cardAdd">Добавить</button>
+        </div>
+        <button type="button" class="btn ghost" id="cardCapture">Считать карту с домофона</button>
+        <p class="hint">После нажатия в течение 20 секунд приложите карту к считывателю домофона.</p>
+      </fieldset>
+      <fieldset class="block">
+        <legend>Лицо</legend>
+        <p id="faceState" class="muted"></p>
+        <div class="btn-row">
+          <label class="btn file-btn">Загрузить фото<input type="file" accept="image/*" id="faceFile" hidden></label>
+          <button type="button" class="btn" id="faceCam">Снять с камеры</button>
+          <button type="button" class="btn danger" id="faceDel">Удалить лицо</button>
+        </div>
+        <p class="hint">Фото анфас, лицо крупно, хорошее освещение. Для снимка с камеры человек должен стоять перед домофоном.</p>
+      </fieldset>
+    </div>
+  </form>
+</dialog>
+
+<!-- вход -->
+<dialog id="loginDlg">
+  <form id="loginForm">
+    <h2>Вход в панель</h2>
+    <label>Пароль панели<input name="password" type="password" required autofocus></label>
+    <p class="form-error" id="loginError"></p>
+    <div class="dlg-actions"><button class="btn primary" type="submit">Войти</button></div>
+  </form>
+</dialog>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
