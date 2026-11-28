@@ -6,12 +6,16 @@ const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.hash.slice(1));
 const callId = params.get('call') || '';
 const token = params.get('token') || '';
+const doorName = params.get('door') || '';
 history.replaceState(null, '', location.pathname); // токен не остаётся в адресе
 const video = $('#video');
 let ua = null, session = null, call = null, muted = false, started = 0, tick = null, ended = false, connected = false;
 // что происходит со звонком — в журнал панели (если звонок не соединился, видно почему)
 const diag = (m) => fetch(`/api/app/calls/${callId}/diag`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ msg: m }) }).catch(() => {});
-const msg = (t) => { $('#msg').textContent = t; };
+// статус под названием двери; ошибки — отдельной заметкой под камерой
+const msg = (t) => { $('#status').textContent = t; $('#status').classList.remove('live'); };
+const note = (t) => { $('#note').textContent = t; $('#note').hidden = !t; };
+if (doorName) $('#title').textContent = doorName;
 const post = (m) => { try { window.ReactNativeWebView?.postMessage(JSON.stringify(m)); } catch {} };
 
 async function api(method, path, body) {
@@ -30,8 +34,9 @@ function end(text) {
   ended = true;
   diag(`конец: ${text || "Звонок завершён"}${connected ? "" : " (не соединился)"}`);
   clearInterval(tick);
-  msg(text || 'Звонок завершён');
-  $('#timer').hidden = true;
+  msg(connected ? 'Звонок завершён' : 'Не соединилось');
+  if (!connected || (text && !/завершил/.test(text))) note(text || '');
+  $('#badge').hidden = true;
   try { session && !session.isEnded() && session.terminate(); } catch {}
   try { ua && ua.stop(); } catch {}
   $('#mute').disabled = $('#end').disabled = true;
@@ -40,20 +45,23 @@ function end(text) {
 }
 
 function startTimer() {
-  started = Date.now(); $('#timer').hidden = false;
-  tick = setInterval(() => {
+  started = Date.now();
+  const show = () => {
     const s = Math.floor((Date.now() - started) / 1000);
-    $('#timer').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-  }, 1000);
+    $('#status').textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    $('#status').classList.add('live');
+  };
+  show(); tick = setInterval(show, 1000);
 }
 
 async function start() {
-  if (!callId || !token) return msg('Откройте звонок из приложения');
+  if (!callId || !token) { msg(''); return note('Откройте звонок из приложения'); }
   diag(`страница открыта: secure=${window.isSecureContext} mediaDevices=${!!navigator.mediaDevices} webrtc=${typeof RTCPeerConnection} ua=${navigator.userAgent.slice(0, 90)}`);
   if (!window.isSecureContext || !navigator.mediaDevices) return end('Это приложение не даёт доступ к микрофону для звонка (mediaDevices недоступен)');
   let a;
   try { a = await api('POST', `calls/${callId}/answer`); } catch (e) { return end(e.message); }
   call = a.call;
+  if (call.doorName) $('#title').textContent = call.doorName;
   // снимок, пока соединяемся (видео придёт по звонку)
   if (call.doorId) fetch(`/api/app/doors/${call.doorId}/snapshot`, { headers: { Authorization: `Bearer ${token}` } })
     .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && !video.srcObject) { $('#snap').src = URL.createObjectURL(b); $('#snap').hidden = false; } }).catch(() => {});
@@ -76,7 +84,7 @@ async function start() {
         const stream = video.srcObject || new MediaStream();
         stream.addTrack(t.track);
         video.srcObject = stream; video.play().catch(() => {});
-        if (t.track.kind === 'video') $('#snap').hidden = true;
+        if (t.track.kind === 'video') { $('#snap').hidden = true; $('#badge').hidden = false; }
       });
     });
     session.on('confirmed', () => { connected = true; diag('разговор начался'); msg(''); startTimer(); post({ type: 'connected' }); });
@@ -102,12 +110,18 @@ $('#open').onclick = async (e) => {
   b.disabled = true;
   try {
     await api('POST', `doors/${call.doorId}/open`);
-    b.classList.add('done'); $('#open use').setAttribute('href', '#i-check'); msg('Дверь открыта'); post({ type: 'opened' });
+    b.classList.add('done'); $('#open use').setAttribute('href', '#i-check'); note('Дверь открыта'); setTimeout(() => note(''), 2500); post({ type: 'opened' });
     setTimeout(() => { b.classList.remove('done'); $('#open use').setAttribute('href', '#i-unlock'); }, 2500);
-  } catch (err) { msg(err.message); }
+  } catch (err) { note(err.message); }
   b.disabled = false;
 };
 $('#end').onclick = () => { api('POST', `calls/${callId}/hangup`).catch(() => {}); end('Вы завершили звонок'); };
+// «Назад»: если разговор идёт — завершаем его; экран закрывает приложение
+$('#back').onclick = () => {
+  if (!ended) { api('POST', `calls/${callId}/hangup`).catch(() => {}); end('Вы завершили звонок'); }
+  post({ type: 'close' });
+  if (!window.ReactNativeWebView) history.length > 1 ? history.back() : (location.href = './');
+};
 window.addEventListener('pagehide', () => { if (!ended) { api('POST', `calls/${callId}/hangup`).catch(() => {}); end(); } });
 
 start();

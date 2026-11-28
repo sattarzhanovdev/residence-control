@@ -4,30 +4,43 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Звонок — Amanat Residence</title>
-  <link rel="stylesheet" href="live.css">
+  <link rel="stylesheet" href="call.css">
 </head>
 <body>
   <!-- Разговор с гостем у домофона (открывается в приложении по кнопке «Ответить»).
-       Адрес: /app/call.html#call=<id>&token=<сессия> — часть после # на сервер не уходит. -->
+       Адрес: /app/call.html#call=<id>&token=<сессия>&door=<название> — часть после # на сервер не уходит. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-mic-off" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 017.6-1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-hangup" viewBox="0 0 24 24"><path d="M3 13.6c5-4.6 13-4.6 18 0l-1.9 2.6-3.6-1.3-.4-2.4a10 10 0 00-6.2 0l-.4 2.4-3.6 1.3z" fill="currentColor"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M6 21V4.5A1.5 1.5 0 017.5 3h9A1.5 1.5 0 0118 4.5V21M4 21h16M14.5 12.5v.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
-  <main class="stage">
+  <header class="top">
+    <button class="back" id="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
+    <span></span><span></span>
+  </header>
+  <section class="head">
+    <div class="who">Домофон</div>
+    <h1 class="title" id="title">Звонок</h1>
+    <div class="status" id="status">Соединяю…</div>
+  </section>
+
+  <main class="cam">
+    <div class="placeholder"><svg><use href="#i-door"/></svg></div>
+    <img id="snap" alt="" hidden>
     <video id="video" playsinline autoplay></video>
-    <img id="snap" alt="Камера домофона" hidden>
-    <span class="live" id="timer" hidden>00:00</span>
-    <p class="msg" id="msg">Соединяю…</p>
+    <span class="badge" id="badge" hidden><i></i>В эфире</span>
   </main>
-  <p class="hint" id="hint" hidden></p>
+  <p class="note" id="note" hidden></p>
+
   <nav class="bar">
-    <button class="ctl" id="mute" aria-label="Микрофон"><span class="round"><svg><use href="#i-mic"/></svg></span><span class="lbl">Микрофон</span></button>
-    <button class="ctl" id="open" aria-label="Открыть дверь"><span class="round big accent"><svg><use href="#i-unlock"/></svg></span><span class="lbl">Открыть</span></button>
-    <button class="ctl" id="end" aria-label="Завершить"><span class="round big danger"><svg><use href="#i-hangup"/></svg></span><span class="lbl">Завершить</span></button>
+    <button class="ctl" id="mute"><span class="round"><svg><use href="#i-mic"/></svg></span><span class="lbl">Микрофон</span></button>
+    <button class="ctl" id="open"><span class="round light"><svg><use href="#i-unlock"/></svg></span><span class="lbl">Открыть</span></button>
+    <button class="ctl" id="end"><span class="round red"><svg><use href="#i-hangup"/></svg></span><span class="lbl">Завершить</span></button>
   </nav>
   <script src="vendor/jssip.min.js"></script>
   <script src="call.js"></script>

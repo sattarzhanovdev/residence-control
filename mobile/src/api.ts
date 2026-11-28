@@ -83,9 +83,9 @@ export const api = {
   // отклонить звонок; opened — житель открыл дверь, не разговаривая (звонок завершится у всех в квартире)
   hangupCall: (callId: string, opened = false) => request<{ ok: true }>('POST', `/api/app/calls/${callId}/hangup`, { opened }),
   // страница разговора (WebView): SIP-соединение с домофоном через наш сервер
-  async callUrl(callId: string): Promise<string> {
+  async callUrl(callId: string, doorName = ''): Promise<string> {
     const token = await tokenStore.get();
-    return `${API_URL}/app/call.html#call=${encodeURIComponent(callId)}&token=${token}`;
+    return `${API_URL}/app/call.html#call=${encodeURIComponent(callId)}&token=${token}&door=${encodeURIComponent(doorName)}`;
   },
 
   // ключи: чипы, Face ID, код на панели домофона

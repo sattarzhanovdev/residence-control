@@ -93,10 +93,7 @@ function Root() {
       <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'История' }} />
       <Stack.Screen name="Password" component={PasswordScreen} options={{ title: 'Сменить пароль' }} />
       <Stack.Screen name="Keys" component={KeysScreen} options={{ title: 'Ключи' }} />
-      <Stack.Screen name="Call" component={CallScreen} options={({ route }) => ({
-        title: route.params.doorName, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff', gestureEnabled: false,
-        headerTitleStyle: { fontFamily: fonts.sansSemi, fontSize: 17, color: '#fff' }, contentStyle: { backgroundColor: '#000' },
-      })} />
+      <Stack.Screen name="Call" component={CallScreen} options={{ headerShown: false, gestureEnabled: false, contentStyle: { backgroundColor: '#0b0d12' } }} />
       <Stack.Screen name="Live" component={LiveScreen} options={({ route }) => ({
         title: route.params.door.name, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff',
         headerTitleStyle: { fontFamily: fonts.sansSemi, fontSize: 17, color: '#fff' }, contentStyle: { backgroundColor: '#000' },

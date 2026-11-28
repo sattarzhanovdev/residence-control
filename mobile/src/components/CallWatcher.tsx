@@ -5,15 +5,17 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Modal, Pressable, Text, Vibration, View } from 'react-native';
+import { Animated, AppState, Image, Modal, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../api';
 import type { RootStack } from '../nav';
 import { onCallNotification } from '../push';
 import { useApp } from '../state';
-import { colors, fonts } from '../theme';
-import { Icon, IconName } from '../ui';
+import { fonts } from '../theme';
+import { Icon } from '../ui';
 
 type Ring = { id: string; name: string; callId: string };
 
@@ -24,6 +26,7 @@ export default function CallWatcher() {
   const [ring, setRing] = useState<Ring | null>(null);
   const [shot, setShot] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
+  const pulse = useRef(new Animated.Value(1)).current; // мигающий «Звонят в дверь…»
   const ignore = useRef<string | null>(null); // «Не сейчас» — не показывать этот звонок снова
 
   const check = useCallback(async () => {
@@ -50,9 +53,14 @@ export default function CallWatcher() {
     if (!ring) { Vibration.cancel(); return; }
     setOpened(false); setShot(null);
     Vibration.vibrate([0, 500, 400, 500], true);
+    const blink = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 0.35, duration: 700, useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+    ]));
+    blink.start();
     api.snapshot(ring.id).then(setShot).catch(() => {});
-    return () => Vibration.cancel();
-  }, [ring]);
+    return () => { Vibration.cancel(); blink.stop(); };
+  }, [ring, pulse]);
 
   const close = (later = false) => { if (later && ring) ignore.current = ring.callId; Vibration.cancel(); setRing(null); };
 
@@ -83,39 +91,66 @@ export default function CallWatcher() {
 
   return (
     <Modal visible={!!ring} animationType="slide" onRequestClose={() => close(true)} statusBarTranslucent>
-      <View style={{ flex: 1, backgroundColor: colors.dusk, paddingTop: insets.top + 32, paddingBottom: insets.bottom + 16, paddingHorizontal: 20 }}>
-        <Text style={{ color: 'rgba(255,255,255,0.7)', fontFamily: fonts.sansMedium, fontSize: 15, textAlign: 'center' }}>Звонят в домофон</Text>
-        <Text style={{ color: '#fff', fontFamily: fonts.serif, fontSize: 32, textAlign: 'center', marginTop: 6 }}>{ring?.name}</Text>
-        <View style={{ marginTop: 22, borderRadius: 22, overflow: 'hidden', aspectRatio: 4 / 3, backgroundColor: '#111' }}>
-          {shot ? <Image source={{ uri: shot }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : null}
+      <StatusBar style="light" />
+      <View style={{ flex: 1, backgroundColor: BG, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 18, paddingHorizontal: 20 }}>
+        {/* кто звонит */}
+        <View style={{ alignItems: 'center', paddingBottom: 18 }}>
+          <Text style={st.who}>ДОМОФОН</Text>
+          <Text style={st.title} numberOfLines={1}>{ring?.name}</Text>
+          <Animated.Text style={[st.status, { opacity: pulse }]}>Звонят в дверь…</Animated.Text>
         </View>
-        <Pressable onPress={open} style={({ pressed }) => ({
-          marginTop: 22, minHeight: 64, borderRadius: 18, backgroundColor: opened ? '#2f9e5b' : '#fff',
-          alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10, opacity: pressed ? 0.85 : 1,
-        })}>
-          <Icon name={opened ? 'checkmark' : 'lock-open-outline'} size={22} color={opened ? '#fff' : colors.dusk} />
-          <Text style={{ fontFamily: fonts.sansSemi, fontSize: 18, color: opened ? '#fff' : colors.dusk }}>{opened ? 'Дверь открыта' : 'Открыть дверь'}</Text>
-        </Pressable>
-        <View style={{ flex: 1 }} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-          <RoundAction icon="call" rotate bg="#d8432f" title="Сбросить" onPress={hangUp} />
-          <RoundAction icon="call" bg="#2f9e5b" title="Ответить" onPress={answer} />
+
+        {/* камера: занимает свободное место, но не выталкивает кнопки */}
+        <View style={st.cam}>
+          {shot ? <Image source={{ uri: shot }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            : <View style={st.placeholder}><Icon name="videocam-outline" size={48} color="rgba(255,255,255,0.3)" /></View>}
         </View>
-        <Pressable onPress={() => close(true)} hitSlop={10} style={{ alignSelf: 'center', marginTop: 18 }}>
-          <Text style={{ color: 'rgba(255,255,255,0.6)', fontFamily: fonts.sans, fontSize: 15 }}>Не сейчас</Text>
+        {opened ? <Text style={st.note}>Дверь открыта</Text> : null}
+
+        {/* действия — одной строкой, как на экране вызова телефона */}
+        <View style={st.bar}>
+          <Action title="Сбросить" bg="#e5484d" onPress={hangUp}>
+            <MaterialCommunityIcons name="phone-hangup" size={30} color="#fff" />
+          </Action>
+          <Action title={opened ? 'Открыто' : 'Открыть'} bg={opened ? '#2f9e5b' : '#fff'} onPress={open}>
+            <Icon name={opened ? 'checkmark' : 'lock-open-outline'} size={28} color={opened ? '#fff' : BG} />
+          </Action>
+          <Action title="Ответить" bg="#2f9e5b" onPress={answer}>
+            <MaterialCommunityIcons name="phone" size={30} color="#fff" />
+          </Action>
+        </View>
+        <Pressable onPress={() => close(true)} hitSlop={12} style={{ alignSelf: 'center', marginTop: 16, paddingVertical: 4 }}>
+          <Text style={st.later}>Не сейчас</Text>
         </Pressable>
       </View>
     </Modal>
   );
 }
 
-function RoundAction({ icon, bg, title, onPress, rotate }: { icon: IconName; bg: string; title: string; onPress: () => void; rotate?: boolean }) {
+const BG = '#0b0d12';
+
+function Action({ title, bg, onPress, children }: { title: string; bg: string; onPress: () => void; children: React.ReactNode }) {
   return (
-    <Pressable onPress={onPress} style={{ alignItems: 'center', gap: 8 }}>
-      <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: bg, alignItems: 'center', justifyContent: 'center', transform: rotate ? [{ rotate: '135deg' }] : [] }}>
-        <Icon name={icon} size={30} color="#fff" />
-      </View>
-      <Text style={{ color: 'rgba(255,255,255,0.85)', fontFamily: fonts.sans, fontSize: 13 }}>{title}</Text>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} style={{ flex: 1, alignItems: 'center', gap: 8 }}>
+      {({ pressed }) => (
+        <>
+          <View style={[st.round, { backgroundColor: bg, transform: [{ scale: pressed ? 0.93 : 1 }] }]}>{children}</View>
+          <Text style={st.label}>{title}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
+
+const st = StyleSheet.create({
+  who: { color: 'rgba(255,255,255,0.6)', fontFamily: fonts.sansMedium, fontSize: 12, letterSpacing: 0.8 },
+  title: { color: '#fff', fontFamily: fonts.sansSemi, fontSize: 28, letterSpacing: -0.4, marginTop: 4 },
+  status: { color: 'rgba(255,255,255,0.75)', fontFamily: fonts.sans, fontSize: 15, marginTop: 6 },
+  cam: { flex: 1, minHeight: 160, maxHeight: 460, borderRadius: 24, overflow: 'hidden', backgroundColor: '#14171d' },
+  placeholder: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  note: { color: '#5fd68a', fontFamily: fonts.sansMedium, fontSize: 15, textAlign: 'center', marginTop: 12 },
+  bar: { flexDirection: 'row', paddingTop: 26 },
+  round: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
+  label: { color: 'rgba(255,255,255,0.85)', fontFamily: fonts.sans, fontSize: 13 },
+  later: { color: 'rgba(255,255,255,0.55)', fontFamily: fonts.sans, fontSize: 15 },
+});
