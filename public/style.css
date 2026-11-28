@@ -25,6 +25,9 @@
 }
 
 * { box-sizing: border-box; }
+.invite { background: var(--mist); border-radius: 18px; padding: 16px; margin: 8px 0 12px; }
+.invite-code { font: 600 28px/1.2 var(--font-display); letter-spacing: 3px; }
+.invite-link { font-size: 13px; color: var(--slate); word-break: break-all; margin: 4px 0 10px; }
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {

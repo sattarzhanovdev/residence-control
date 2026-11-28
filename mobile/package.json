@@ -1,0 +1,23 @@
+{
+  "name": "residence-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Мобильное приложение жителя (Android и iOS) на Capacitor — оболочка над public/app",
+  "scripts": {
+    "build": "node scripts/build-www.js",
+    "icons": "node scripts/native-icons.js",
+    "sync": "node scripts/build-www.js && npx cap sync",
+    "android": "node scripts/build-www.js && npx cap sync android && npx cap open android",
+    "ios": "node scripts/build-www.js && npx cap sync ios && npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/push-notifications": "^8.1.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
+  }
+}

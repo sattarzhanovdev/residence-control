@@ -1,0 +1,9 @@
+# собирается из ../public/app скриптом scripts/build-www.js
+www/
+node_modules/
+# ключи подписи и конфиги Firebase — не коммитить
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+GoogleService-Info.plist

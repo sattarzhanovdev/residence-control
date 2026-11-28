@@ -1,10 +1,21 @@
 # Секреты — никогда не коммитить
 пароли.txt
+доступ*.txt
 devices.json
 config.json
+residents.json
+push.json
+*.p8
+firebase*.json
+google-services.json
+GoogleService-Info.plist
+*.jks
+*.keystore
 go2rtc*.yaml
 tls/
 data/
+deploy/vps/video/
+deploy/vps/.env
 *.pem
 
 # Локальное

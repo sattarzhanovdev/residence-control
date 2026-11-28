@@ -1,7 +1,6 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const formDlg = $('#formDlg'), form = $('#form'), userDlg = $('#userDlg'), userForm = $('#userForm'), setForm = $('#setForm');
-Object.assign(window, { formDlg, userDlg });
 
 let devices = [];
 const status = {};          // id -> {state, text, model}
@@ -89,6 +88,7 @@ function setCurrent(id) {
 function showPage(p) {
   if (page === 'video' && p !== 'video') stopVideo();
   if (page === 'overview' && p !== 'overview') stopCams();
+  if (p !== 'device') clearInterval(clockT);
   page = p;
   const meta = PAGES[p];
   const noDev = !devices.length && p !== 'devices' && p !== 'settings';
@@ -173,6 +173,7 @@ function refreshStatusViews() {
 
 async function openDoor(id, door, btn) {
   const d = dev(id);
+  if (!d) return;
   const old = btn.textContent;
   btn.disabled = true; btn.textContent = 'Открываю…';
   try {
@@ -196,7 +197,8 @@ function openForm(d) {
   if (d) for (const k of ['name', 'ip', 'port', 'protocol', 'door', 'user', 'rtspPort']) form.elements[k].value = d[k] ?? '';
   formDlg.showModal();
 }
-window.openForm = openForm;
+$('#emptyAddBtn').onclick = () => openForm();
+$$('[data-close-dlg]').forEach((b) => (b.onclick = () => b.closest('dialog').close()));
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -333,10 +335,24 @@ async function startVideo() {
     await startWebRTC(my);
   } catch (e) {
     if (my !== gen) return;
-    if (talking) { talking = false; updateVideoButtons(); toast('Микрофон: ' + e.message, 'bad'); return startVideo(); }
+    if (talking) { talking = false; updateVideoButtons(); toast(micError(e), 'bad'); return startVideo(); }
     toast('Видео не запустилось: ' + e.message + '. Показываю снимки.', 'bad');
     videoMode = 'snap'; updateVideoButtons(); startSnap(my);
   }
+}
+
+// Понятное объяснение, почему не удалось включить микрофон
+function micError(e) {
+  if (e.name === 'NotAllowedError' && /system/i.test(e.message)) {
+    return 'Микрофон запрещён в Windows. Откройте «Параметры → Конфиденциальность и защита → Микрофон», ' +
+      'включите «Доступ к микрофону» и «Разрешить классическим приложениям доступ к микрофону», затем перезапустите браузер.';
+  }
+  if (e.name === 'NotAllowedError') {
+    return 'Браузер запретил микрофон для этой страницы. Нажмите на значок слева от адреса → «Микрофон» → «Разрешить» и обновите страницу.';
+  }
+  if (e.name === 'NotFoundError') return 'Микрофон не найден — подключите его и попробуйте снова.';
+  if (e.name === 'NotReadableError') return 'Микрофон занят другой программой (Zoom, Teams и т. п.) — закройте её и попробуйте снова.';
+  return 'Микрофон: ' + e.message;
 }
 
 async function startWebRTC(my) {
@@ -547,13 +563,12 @@ function openUser(u) {
   if (u) {
     f.name.value = u.name || ''; f.room.value = u.room ?? ''; f.floor.value = u.floor ?? '';
     f.begin.value = (u.begin || '').slice(0, 10); f.end.value = (u.end || '').slice(0, 10);
-    loadCards(); updateFace();
+    loadCards(); updateFace(); loadApp();
   } else {
     f.begin.value = localDate(new Date());
   }
   userDlg.showModal();
 }
-window.openUser = openUser;
 userDlg.addEventListener('close', () => { if (page === 'users') loadUsers(); });
 
 userForm.addEventListener('submit', async (e) => {
@@ -638,6 +653,52 @@ $('#faceDel').onclick = async () => {
   if (!confirm('Удалить лицо этого жителя с домофона?')) return;
   try { await api('DELETE', `/api/devices/${currentId}/users/${editingUser.employeeNo}/face`); editingUser.faces = 0; updateFace(); toast('Лицо удалено'); }
   catch (e) { toast(e.message, 'bad'); }
+};
+
+// --- доступ жителя к мобильному приложению ---
+const fmtPhone = (p) => (p && p.length === 11 ? `+${p[0]} ${p.slice(1, 4)} ${p.slice(4, 7)} ${p.slice(7, 9)} ${p.slice(9)}` : p ? `+${p}` : '');
+let inviteText = '';
+function renderApp(s) {
+  const until = s.inviteExp ? new Date(s.inviteExp).toLocaleDateString('ru-RU') : '';
+  $('#appState').textContent = s.status === 'active' ? `✓ Пользуется приложением, телефон ${fmtPhone(s.phone)}.`
+    : s.status === 'invited' ? `Приглашён, ещё не вошёл (код действует до ${until}).`
+      : 'Житель ещё не приглашён. Он сможет сам открывать дверь, смотреть камеру, настроить Face ID и добавить свои чипы.';
+  $('#appInvite').textContent = s.status === 'none' ? 'Пригласить в приложение' : 'Новое приглашение';
+  $('#appRevoke').hidden = s.status === 'none';
+  $('#appInviteBox').hidden = !s.code;
+  if (s.code) {
+    const link = `${authInfo.publicUrl || location.origin}/app/#invite=${s.code}`;
+    $('#appCode').textContent = s.code; $('#appLink').textContent = link;
+    inviteText = `Приложение домофона «${dev()?.name || ''}». Откройте ссылку на телефоне: ${link}\nКод приглашения: ${s.code}`;
+  }
+}
+async function loadApp() {
+  $('#appInviteBox').hidden = true; $('#appState').textContent = 'Загрузка…';
+  try { renderApp(await api('GET', `/api/devices/${currentId}/users/${editingUser.employeeNo}/app`)); }
+  catch (e) { $('#appState').textContent = e.message; }
+}
+$('#appInvite').onclick = async (e) => {
+  const again = $('#appInvite').textContent !== 'Пригласить в приложение';
+  if (again && !confirm('Создать новое приглашение? Старый код перестанет работать. Если житель уже пользуется приложением, он задаст пароль заново.')) return;
+  let s;
+  await busy(e.currentTarget, 'Создаю…', async () => {
+    try { s = await api('POST', `/api/devices/${currentId}/users/${editingUser.employeeNo}/app`, { name: editingUser.name }); }
+    catch (err) { toast(err.message, 'bad'); }
+  });
+  if (s) renderApp(s); // после busy — он возвращает кнопке старую подпись
+};
+$('#appRevoke').onclick = async () => {
+  if (!confirm('Отключить жителю мобильное приложение? Карты, лицо и код на домофоне останутся.')) return;
+  try { await api('DELETE', `/api/devices/${currentId}/users/${editingUser.employeeNo}/app`); toast('Доступ к приложению отключён'); loadApp(); }
+  catch (e) { toast(e.message, 'bad'); }
+};
+$('#appCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(inviteText); toast('Скопировано', 'ok'); }
+  catch { prompt('Скопируйте приглашение:', inviteText); }
+};
+$('#appShare').onclick = async () => {
+  if (navigator.share) { try { await navigator.share({ text: inviteText }); } catch {} return; }
+  $('#appCopy').click();
 };
 
 // ---------- журнал ----------
@@ -725,11 +786,17 @@ async function loadSettings() {
   try { settings = await api('GET', '/api/settings'); } catch (e) { return toast(e.message, 'bad'); }
   setForm.reset();
   $('#setError').textContent = '';
-  $('#passState').textContent = settings.hasPassword ? 'Пароль задан. Введите новый, чтобы сменить.' : 'Пароль не задан — панель открывается без пароля.';
+  $('#passState').textContent = authInfo.setup ? 'Пароль ещё не задан. Придумайте пароль для входа в панель и нажмите «Сохранить».'
+    : settings.hasPassword ? 'Пароль задан. Введите новый, чтобы сменить.' : 'Пароль не задан — панель открывается без пароля.';
   $('#clearPassRow').hidden = !settings.hasPassword || settings.managed;
   $('#remoteRow').hidden = $('#autostartRow').hidden = $('#shutdownBtn').hidden = settings.managed;
   setForm.elements.remote.checked = settings.remote;
   setForm.elements.autostart.checked = settings.autostart;
+  if (authInfo.publicUrl) {
+    // на VPS: админка открыта через Tailscale, приложение жителей — по публичному домену
+    $('#addrList').innerHTML = `Админ-панель (только Tailscale): ${esc(location.origin)}<br>Приложение жителей: ${esc(authInfo.publicUrl)}/app/`;
+    return;
+  }
   const addrs = settings.addresses.map((a) => `http://${a}:${settings.port}`);
   if (authInfo.httpsPort) settings.addresses.forEach((a) => addrs.unshift(`https://${a}:${authInfo.httpsPort}`));
   $('#addrList').innerHTML = addrs.length ? addrs.map(esc).join('<br>') : '<span class="muted">Tailscale на этом компьютере не найден — подключите его.</span>';
@@ -763,8 +830,8 @@ $('#loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ password: e.target.password.value }) });
-  const data = await r.json();
-  if (!r.ok) { $('#loginError').textContent = data.error; return; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) { $('#loginError').textContent = data.error || `Ошибка входа (HTTP ${r.status})`; return; }
   token = data.token; sessionStorage.setItem('panelToken', token);
   e.target.reset(); $('#loginError').textContent = '';
   $('#loginDlg').close(); init();
@@ -786,7 +853,6 @@ async function init() {
   if (authInfo.setup) {
     location.hash = '#/settings';
     setTimeout(() => {
-      $('#passState').textContent = 'Пароль сброшен. Придумайте новый пароль для входа в панель и нажмите «Сохранить».';
       setForm.elements.newPassword.required = true;
       setForm.elements.newPassword.focus();
     }, 300);

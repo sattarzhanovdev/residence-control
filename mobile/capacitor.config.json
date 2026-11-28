@@ -1,0 +1,21 @@
+{
+  "appId": "com.amanatresidence.domofon",
+  "appName": "Домофон",
+  "webDir": "www",
+  "backgroundColor": "#f2f2f7",
+  "android": {
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "never",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "PushNotifications": {
+      "presentationOptions": ["sound", "alert"]
+    },
+    "SystemBars": {
+      "insetsHandling": "css"
+    }
+  }
+}

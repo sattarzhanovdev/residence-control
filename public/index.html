@@ -68,7 +68,7 @@
       <div class="empty">
         <h2>Пока нет домофонов</h2>
         <p>Добавьте первый по его IP-адресу.</p>
-        <button class="btn primary" onclick="openForm()">Добавить домофон</button>
+        <button class="btn primary" id="emptyAddBtn">Добавить домофон</button>
       </div>
     </section>
 
@@ -206,7 +206,7 @@
         <section class="panel">
           <h3>Пароль панели</h3>
           <p class="muted" id="passState"></p>
-          <label class="field">Новый пароль<input name="newPassword" type="password" autocomplete="new-password" placeholder="минимум 4 символа"></label>
+          <label class="field">Новый пароль<input name="newPassword" type="password" autocomplete="new-password" placeholder="минимум 6 символов" minlength="6"></label>
           <label class="check" id="clearPassRow"><input type="checkbox" name="clearPassword"> Убрать пароль</label>
         </section>
         <section class="panel">
@@ -247,7 +247,7 @@
     <p class="hint" id="passHint" hidden>Оставьте пустым, чтобы не менять пароль.</p>
     <p class="form-error" id="formError"></p>
     <div class="dlg-actions">
-      <button type="button" class="btn ghost" onclick="formDlg.close()">Отмена</button>
+      <button type="button" class="btn ghost" data-close-dlg>Отмена</button>
       <button type="submit" class="btn primary" id="saveBtn">Сохранить</button>
     </div>
   </form>
@@ -270,7 +270,7 @@
     <p class="hint" id="pinHint" hidden>PIN-код домофон не показывает. Оставьте поле пустым, чтобы не менять его.</p>
     <p class="form-error" id="userError"></p>
     <div class="dlg-actions">
-      <button type="button" class="btn ghost" onclick="userDlg.close()">Закрыть</button>
+      <button type="button" class="btn ghost" data-close-dlg>Закрыть</button>
       <button type="submit" class="btn primary" id="userSave">Сохранить</button>
     </div>
     <div id="userExtra" hidden>
@@ -293,6 +293,23 @@
           <button type="button" class="btn danger" id="faceDel">Удалить лицо</button>
         </div>
         <p class="hint">Фото анфас, лицо крупно, хорошее освещение. Для снимка с камеры человек должен стоять перед домофоном.</p>
+      </fieldset>
+      <fieldset class="block">
+        <legend>Мобильное приложение</legend>
+        <p id="appState" class="muted">Загрузка…</p>
+        <div class="invite" id="appInviteBox" hidden>
+          <div class="invite-code" id="appCode"></div>
+          <div class="invite-link" id="appLink"></div>
+          <div class="btn-row">
+            <button type="button" class="btn primary" id="appShare">Отправить жителю</button>
+            <button type="button" class="btn" id="appCopy">Скопировать</button>
+          </div>
+          <p class="hint">Житель открывает ссылку на телефоне, вводит свой номер и придумывает пароль. Код действует 7 дней.</p>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn" id="appInvite">Пригласить в приложение</button>
+          <button type="button" class="btn danger" id="appRevoke" hidden>Отключить доступ</button>
+        </div>
       </fieldset>
     </div>
   </form>
