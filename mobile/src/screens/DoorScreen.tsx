@@ -5,9 +5,9 @@ import { doorSubtitle } from '../components/DoorRow';
 import { BigOpenButton, useOpenDoor } from '../components/OpenButton';
 import type { StackProps } from '../nav';
 import { colors, fonts, radius } from '../theme';
-import { Body, ErrorText, Icon, ListGroup, ListRow, Screen, SectionTitle } from '../ui';
+import { Body, Button, ErrorText, Icon, ListGroup, ListRow, Screen, SectionTitle } from '../ui';
 
-export default function DoorScreen({ route }: StackProps<'Door'>) {
+export default function DoorScreen({ route, navigation }: StackProps<'Door'>) {
   const { door } = route.params;
   const { state, error, open } = useOpenDoor(door.id);
   const [shot, setShot] = useState<string | null>(null);
@@ -43,6 +43,7 @@ export default function DoorScreen({ route }: StackProps<'Door'>) {
         </Pressable>
       </View>
       <Body muted style={{ fontSize: 12, marginTop: 6, textAlign: 'center' }}>Снимок обновляется не чаще раза в минуту</Body>
+      <Button style={{ marginTop: 10 }} icon="videocam-outline" title="Видео и разговор" onPress={() => navigation.navigate('Live', { door })} />
 
       {/* открыть */}
       <View style={{ marginTop: 16 }}>
@@ -53,6 +54,7 @@ export default function DoorScreen({ route }: StackProps<'Door'>) {
       <SectionTitle>О двери</SectionTitle>
       <ListGroup>
         <ListRow icon={door.kind === 'gate' ? 'exit-outline' : 'business-outline'} title={door.name} subtitle={doorSubtitle(door)} />
+        <ListRow icon="scan-outline" title="Ключи" subtitle="Face ID, чипы и код открывают эту дверь" onPress={() => navigation.navigate('Keys')} />
       </ListGroup>
 
       <SectionTitle>Мои открытия</SectionTitle>

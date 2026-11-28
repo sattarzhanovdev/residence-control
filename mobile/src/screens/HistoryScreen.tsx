@@ -15,12 +15,12 @@ export default function HistoryScreen() {
   return (
     <Screen top={false} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} refreshing={refreshing}>
       <ErrorText>{error}</ErrorText>
-      {list && !list.length ? <Empty icon="time-outline" title="Пока пусто" text="Здесь появятся двери, которые вы открывали из приложения" /> : null}
+      {list && !list.length ? <Empty icon="time-outline" title="Пока пусто" text="Здесь появятся ваши проходы и открытия дверей" /> : null}
       {list && list.length ? (
         <ListGroup>
           {list.map((h, i) => (
             <ListRow key={i} icon={h.ok ? 'checkmark-circle' : 'close-circle'} iconColor={h.ok ? colors.cerulean : colors.danger}
-              title={h.door} subtitle={h.ok ? 'Открыто' : 'Не открылась'}
+              title={h.text || (h.ok ? 'Открыто' : 'Не открылась')} subtitle={`${h.door}${h.source === 'app' ? ' · в приложении' : ''}`}
               value={new Date(h.at).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} />
           ))}
         </ListGroup>

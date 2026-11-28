@@ -8,6 +8,8 @@ export type RootStack = {
   Invoice: { invoice: Invoice };
   History: undefined;
   Password: undefined;
+  Live: { door: Door; talk?: boolean };
+  Keys: undefined;
 };
 export type Tabs = { Home: undefined; Doors: undefined; Bills: undefined; Profile: undefined };
 

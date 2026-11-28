@@ -62,13 +62,54 @@ export type Invoice = {
 };
 export type PayAction = { paymentId: string; action: { type: 'redirect' | 'qr'; url?: string; qr?: string } };
 export type PaymentStatus = { id: string; status: 'pending' | 'succeeded' | 'failed' | 'cancelled'; amount: number };
-export type HistoryItem = { at: string; door: string; ok: boolean };
+export type HistoryItem = { at: string; door: string; ok: boolean; text?: string; source?: 'app' | 'device' };
+export type Card = { cardNo: string; label: string };
+export type Keys = {
+  face: boolean; hasPin: boolean; validTo: string | null; active: boolean; maxCards: number; cards: Card[];
+  sync: { total: number; ok: number; pending: number; error: number; conflict: number };
+};
+export type Features = { video: boolean; push: boolean; maxCards: number };
+export type CallState = { ringing: { id: string; name: string } | null; onCall: { id: string; name: string } | null };
 
 export const api = {
-  config: () => request<{ name: string; providers: { id: string; title: string }[] }>('GET', '/api/app/config'),
+  config: () => request<{ name: string; providers: { id: string; title: string }[]; features?: Features }>('GET', '/api/app/config'),
   login: (phone: string, code: string) => request<{ token: string; resident: Resident }>('POST', '/api/app/login', { phone, code }),
   logout: () => request<{ ok: true }>('POST', '/api/app/logout'),
-  me: () => request<{ resident: Resident; due: { count: number; amount: number } }>('GET', '/api/app/me'),
+  me: () => request<{ resident: Resident; due: { count: number; amount: number }; keys?: Keys }>('GET', '/api/app/me'),
+
+  // звонок в домофон своего подъезда
+  call: () => request<CallState>('GET', '/api/app/call'),
+  callSignal: (doorId: string, cmd: 'answer' | 'hangUp') => request<{ ok: true }>('POST', `/api/app/doors/${doorId}/call`, { cmd }),
+
+  // ключи: чипы, Face ID, код на панели домофона
+  addCard: (cardNo: string, label: string) => request<Keys>('POST', '/api/app/cards', { cardNo, label }),
+  renameCard: (cardNo: string, label: string) => request<Keys>('PUT', `/api/app/cards/${encodeURIComponent(cardNo)}`, { label }),
+  removeCard: (cardNo: string) => request<Keys>('DELETE', `/api/app/cards/${encodeURIComponent(cardNo)}`),
+  captureCard: (doorId: string) => request<{ cardNo: string }>('POST', `/api/app/doors/${doorId}/capture-card`),
+  setPin: (pin: string) => request<Keys>('PUT', '/api/app/pin', { pin }),
+  removeFace: () => request<Keys>('DELETE', '/api/app/face'),
+  async setFace(jpegUri: string): Promise<Keys> {
+    const token = await tokenStore.get();
+    const blob = await (await fetch(jpegUri)).blob();
+    let res: Response;
+    try {
+      res = await fetch(`${API_URL}/api/app/face`, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' }, body: blob });
+    } catch { throw new ApiError('Нет связи с сервером. Проверьте интернет', 0); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new ApiError((data as { error?: string }).error || `Ошибка ${res.status}`, res.status);
+    return data as Keys;
+  },
+
+  // push-уведомления о звонке и удаление аккаунта
+  registerPush: (token: string, platform: 'ios' | 'android') => request<{ ok: true; push: boolean }>('POST', '/api/app/push', { token, platform }),
+  unregisterPush: (token: string) => request<{ ok: true }>('DELETE', '/api/app/push', { token }),
+  deleteAccount: (face: boolean) => request<{ ok: true }>('DELETE', '/api/app/account', { face }),
+
+  // адрес страницы живого видео (открывается в WebView). Токен — после «#», на сервер в адресе не уходит
+  async liveUrl(doorId: string, talk = false): Promise<string> {
+    const token = await tokenStore.get();
+    return `${API_URL}/app/live.html#door=${encodeURIComponent(doorId)}&token=${token}${talk ? '&talk=1' : ''}`;
+  },
   doors: () => request<Door[]>('GET', '/api/app/doors'),
   open: (id: string) => request<{ ok: true }>('POST', `/api/app/doors/${id}/open`),
   invoices: () => request<Invoice[]>('GET', '/api/app/invoices'),

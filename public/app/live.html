@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Камера — Amanat Residence</title>
+  <link rel="stylesheet" href="live.css">
+</head>
+<body>
+  <!-- Живое видео и разговор для приложения Amanat Residence (открывается внутри приложения).
+       Адрес: /app/live.html#door=<id>&token=<сессия>&talk=1 — часть после # на сервер не уходит. -->
+  <div class="stage">
+    <video id="video" playsinline autoplay muted></video>
+    <img id="snap" alt="Камера домофона" hidden>
+    <p class="msg" id="msg">Подключение…</p>
+    <span class="live" id="live" hidden>LIVE</span>
+  </div>
+  <p class="hint" id="hint" hidden></p>
+  <div class="bar">
+    <button class="ctl" id="sound"><span class="round">🔇</span><span class="lbl">Звук</span></button>
+    <button class="ctl" id="talk"><span class="round big">🎙</span><span class="lbl">Говорить</span></button>
+    <button class="ctl" id="open"><span class="round big green">🔓</span><span class="lbl">Открыть</span></button>
+  </div>
+  <script src="live.js"></script>
+</body>
+</html>

@@ -17,7 +17,10 @@ import DoorsScreen from './src/screens/DoorsScreen';
 import HistoryScreen from './src/screens/HistoryScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import InvoiceScreen from './src/screens/InvoiceScreen';
+import KeysScreen from './src/screens/KeysScreen';
+import LiveScreen from './src/screens/LiveScreen';
 import LoginScreen from './src/screens/LoginScreen';
+import CallWatcher from './src/components/CallWatcher';
 import PasswordScreen from './src/screens/PasswordScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import { AppProvider, useApp } from './src/state';
@@ -67,6 +70,8 @@ function Root() {
   if (!ready) return <View style={{ flex: 1, backgroundColor: colors.parchment }} />;
   if (!resident) return <LoginScreen />;
   return (
+    <>
+    <CallWatcher />
     <Stack.Navigator
       screenOptions={{
         headerStyle: { backgroundColor: colors.parchment },
@@ -80,9 +85,15 @@ function Root() {
       <Stack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Door" component={DoorScreen} options={({ route }) => ({ title: route.params.door.name })} />
       <Stack.Screen name="Invoice" component={InvoiceScreen} options={{ title: 'Счёт' }} />
-      <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'История открытий' }} />
+      <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'История' }} />
       <Stack.Screen name="Password" component={PasswordScreen} options={{ title: 'Сменить пароль' }} />
+      <Stack.Screen name="Keys" component={KeysScreen} options={{ title: 'Ключи' }} />
+      <Stack.Screen name="Live" component={LiveScreen} options={({ route }) => ({
+        title: route.params.door.name, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff',
+        headerTitleStyle: { fontFamily: fonts.sansSemi, fontSize: 17, color: '#fff' }, contentStyle: { backgroundColor: '#000' },
+      })} />
     </Stack.Navigator>
+    </>
   );
 }
 
