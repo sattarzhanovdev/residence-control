@@ -242,6 +242,9 @@ async function isapiDirect(dev, method, uri, body, contentType = 'application/xm
 
 const SUB_STATUS = {
   badAuthorization: 'неверный логин или пароль домофона',
+  nameIsOverlong: 'слишком длинное имя (домофон принимает до 32 байт)',
+  userPasswordAlreadyExist: 'такой PIN-код уже есть у другого жителя на этом домофоне — укажите другой',
+  passwordAlreadyExist: 'такой PIN-код уже есть у другого жителя на этом домофоне — укажите другой',
   employeeNoAlreadyExist: 'житель с таким номером уже есть',
   cardNoAlreadyExist: 'такая карта уже привязана',
   cardAlreadyExist: 'такая карта уже привязана',
@@ -368,7 +371,7 @@ async function listUsers(dev, q, page) {
 
 function userBody(b, employeeNo) {
   const u = {
-    employeeNo: String(employeeNo), name: String(b.name || '').slice(0, 32), userType: 'normal',
+    employeeNo: String(employeeNo), name: nameForDevice(b.name), userType: 'normal',
     Valid: { enable: true, beginTime: dt(b.begin, '2025-01-01T00:00:00'), endTime: dt(b.end, '2037-12-31T23:59:59'), timeType: 'local' },
     doorRight: '1', RightPlan: [{ doorNo: 1, planTemplateNo: '1' }],
   };
@@ -377,6 +380,16 @@ function userBody(b, employeeNo) {
   if (b.pin) u.password = String(b.pin);
   return { UserInfo: u };
 }
+// Домофон принимает имя до 32 байт UTF-8 (русская буква — 2 байта): обрезаем, не разрывая символы
+function nameForDevice(name) {
+  let out = '';
+  for (const ch of String(name || '').trim()) {
+    if (Buffer.byteLength(out + ch, 'utf8') > 32) break;
+    out += ch;
+  }
+  return out.trim();
+}
+
 function validateUser(b) {
   if (!String(b.name || '').trim()) return 'Укажите имя';
   if (b.room !== undefined && b.room !== '' && !(Number(b.room) >= 1 && Number(b.room) <= 9999)) return 'Квартира: 1–9999';
