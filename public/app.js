@@ -61,7 +61,9 @@ const PAGES = {
   users: { title: () => 'Жители', sub: () => dev()?.name, needDev: true },
   events: { title: () => 'Журнал', sub: () => dev()?.name, needDev: true },
   device: { title: () => 'Устройство', sub: () => dev() && `${dev().name} · ${dev().ip}`, needDev: true },
-  devices: { title: () => 'Домофоны', sub: () => 'Подключённые устройства и их статус' },
+  devices: { title: () => 'Домофоны', sub: () => 'Подъезды и калитки, их статус' },
+  residents: { title: () => 'Жители', sub: () => 'Реестр жителей дома и их ключи' },
+  billing: { title: () => 'Счета', sub: () => 'Начисления жителям и оплаты' },
   settings: { title: () => 'Доступ', sub: () => 'Пароль и адреса панели' },
 };
 const DEV_PAGES = ['video', 'users', 'events', 'device'];
@@ -91,11 +93,11 @@ function showPage(p) {
   if (page === 'overview' && p !== 'overview') stopCams();
   page = p;
   const meta = PAGES[p];
-  const noDev = !devices.length && p !== 'devices' && p !== 'settings';
+  const noDev = !devices.length && !['devices', 'settings', 'residents', 'billing'].includes(p);
   for (const s of $$('.page')) s.hidden = s.id !== (noDev ? 'page-empty' : `page-${p}`);
   $('#pageTitle').textContent = meta.title();
   $('#pageSub').textContent = noDev ? '' : meta.sub() || '';
-  document.title = `${meta.title()} · Панель домофонов`;
+  document.title = `${meta.title()} · Amanat Residence`;
   for (const b of $$('[data-for]')) b.hidden = noDev || b.dataset.for !== p;
   for (const a of $$('.nav a[data-route]')) {
     a.classList.toggle('active', a.dataset.route === p);
@@ -105,13 +107,15 @@ function showPage(p) {
   $('#sidebar').classList.remove('open');
   if (noDev) return;
   if (p === 'overview') loadOverview();
-  if (p === 'video') startVideo();
+  if (p === 'video') showVideoIdle();
   if (p === 'users') loadUsers();
   if (p === 'events') loadEvents();
   if (p === 'device') loadInfo();
   if (p === 'devices') renderDevices();
   if (p === 'settings') loadSettings();
+  window.pageLoaders?.[p]?.();
 }
+window.pageLoaders = window.pageLoaders || {};
 
 $('#devSel').onchange = (e) => {
   setCurrent(e.target.value);
@@ -144,7 +148,7 @@ function renderDevices() {
       <td><b>${esc(d.name)}</b><div class="sub">${esc(st.state === 'ok' ? 'На связи' : st.text || 'Не проверялся')}</div></td>
       <td>${esc(d.ip)}:${d.port}</td>
       <td>${esc(st.model || '—')}</td>
-      <td>${d.door}</td>
+      <td>${d.kind === 'gate' ? 'Калитка · все жители' : `Подъезд ${d.entrance ?? '—'}`}</td>
       <td class="actions">
         <button class="btn primary sm" data-act="open">Открыть</button>
         <button class="btn sm" data-act="status">Проверить</button>
@@ -193,15 +197,19 @@ function openForm(d) {
   $('#formError').textContent = '';
   $('#passHint').hidden = !d;
   $('#passInput').required = !d;
-  if (d) for (const k of ['name', 'ip', 'port', 'protocol', 'door', 'user', 'rtspPort']) form.elements[k].value = d[k] ?? '';
+  if (d) for (const k of ['name', 'ip', 'port', 'protocol', 'door', 'user', 'rtspPort', 'kind', 'entrance']) form.elements[k].value = d[k] ?? '';
+  else form.elements.kind.value = 'entrance';
+  $('#entranceRow').hidden = form.elements.kind.value !== 'entrance';
   formDlg.showModal();
 }
+$('#kindSel').onchange = () => { $('#entranceRow').hidden = form.elements.kind.value !== 'entrance'; };
 window.openForm = openForm;
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const body = Object.fromEntries(new FormData(form));
   for (const k of ['port', 'rtspPort']) if (!body[k]) delete body[k];
+  if (body.kind === 'gate') delete body.entrance;
   $('#saveBtn').disabled = true;
   try {
     const saved = editingId ? await api('PUT', `/api/devices/${editingId}`, body) : await api('POST', '/api/devices', body);
@@ -263,10 +271,26 @@ async function loadOverview() {
   const my = ++ovGen;
   devices.forEach((d) => checkStatus(d.id)); // свежий статус при каждом открытии сводки
   renderOnlineKpi(); renderQuick();
-  for (const k of ['#kUsers', '#kCards', '#kEvents']) $(k).textContent = '…';
-  // камеры
-  stopCams(); camsOn = true; const g = camGen;
-  $('#cams').innerHTML = devices.map((d) => `<a class="cam" href="${href('video', d.id)}" data-cam="${d.id}"><img alt=""><em>Загрузка…</em><span>${esc(d.name)}</span></a>`).join('');
+  // ВАЖНО: «Обзор» больше не опрашивает все домофоны журналом, счётчиками и снимками —
+  // такая пачка запросов совпадала с перезагрузками домофонов. Только статус (кэш 1 мин),
+  // снимок камеры — по нажатию.
+  $('#ovEvents').closest('.panel').hidden = true;
+  // цифры по жителям и счетам берутся из базы панели — домофоны не трогаются
+  api('GET', '/api/dashboard').then((d) => {
+    const fmt = (n) => Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+    $('#kUsers').textContent = d.residents;
+    $('#kUsers').nextElementSibling.textContent = `в приложении: ${d.withApp}`;
+    $('#kCards').previousElementSibling.textContent = 'Долг жителей';
+    $('#kCards').textContent = fmt(d.billing.unpaid);
+    $('#kFaces').textContent = `сом · счетов к оплате: ${d.billing.unpaidCount}`;
+    $('#kEvents').previousElementSibling.textContent = 'Запись на домофоны';
+    $('#kEvents').textContent = d.sync.error + d.sync.conflict ? `${d.sync.error + d.sync.conflict} ошиб.` : d.sync.pending ? `${d.sync.pending} в очереди` : 'всё записано';
+    $('#kEventsNote').textContent = `записано: ${d.sync.ok}`;
+  }).catch(() => {});
+  stopCams();
+  $('#cams').innerHTML = devices.map((d) => `<div class="cam" data-cam="${d.id}"><img alt=""><em>Нажмите, чтобы показать снимок</em><span>${esc(d.name)}</span></div>`).join('');
+  return;
+  // eslint-disable-next-line no-unreachable
   (async () => {
     while (camsOn && g === camGen) {
       if (document.hidden) { await new Promise((r) => setTimeout(r, 2000)); continue; }
@@ -310,14 +334,47 @@ async function loadOverview() {
     : '<li class="muted">Сегодня событий не было.</li>';
 }
 $('#ovRefresh').onclick = () => loadOverview();
+// снимок камеры в «Обзоре» — только по нажатию, повторное нажатие открывает видео
+$('#cams').addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-cam]'); if (!el) return;
+  const id = el.dataset.cam, img = el.querySelector('img'), em = el.querySelector('em');
+  if (img.src) { setCurrent(id); location.hash = href('video', id); return; }
+  em.textContent = 'Загрузка…';
+  try {
+    img.src = URL.createObjectURL(await apiBlob(`/api/devices/${id}/snapshot`));
+    em.textContent = '';
+  } catch (err) { em.textContent = 'Нет снимка: ' + err.message; }
+});
 
 // ---------- видео ----------
 const video = $('#video'), snap = $('#snap');
 let pc = null, mic = null, snapOn = false, gen = 0, talking = false, videoMode = 'webrtc';
 const setMsg = (t) => { $('#videoMsg').textContent = t; };
 
+// Видео не включается само: сначала один снимок и кнопка. Через 5 минут поток выключается,
+// чтобы забытая вкладка не держала подключение к домофону.
+const VIDEO_LIMIT_MS = 5 * 60 * 1000;
+let videoStopT = null;
+async function showVideoIdle(note) {
+  stopVideo();
+  talking = false; updateVideoButtons();
+  const my = gen;
+  video.hidden = true; snap.hidden = false; setMsg('');
+  $('#idleNote').textContent = note || 'Видео включается по кнопке и выключается само через 5 минут';
+  $('#videoIdle').hidden = false;
+  $('#soundBtn').disabled = $('#talkBtn').disabled = true;
+  try {
+    const b = await apiBlob(`/api/devices/${currentId}/snapshot`);
+    if (my !== gen) return;
+    const old = snap.src; snap.src = URL.createObjectURL(b); if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+  } catch (e) { if (my === gen) $('#idleNote').textContent = 'Нет снимка: ' + e.message; }
+}
+$('#playBtn').onclick = () => startVideo();
+
 function stopVideo() {
   gen++;
+  clearTimeout(videoStopT);
+  $('#videoIdle').hidden = true;
   if (pc) { try { pc.close(); } catch {} pc = null; }
   if (mic) { mic.getTracks().forEach((t) => t.stop()); mic = null; }
   snapOn = false;
@@ -329,6 +386,7 @@ async function startVideo() {
   stopVideo();
   const my = gen;
   updateVideoButtons();
+  videoStopT = setTimeout(() => { if (my === gen && page === 'video') showVideoIdle('Видео выключено через 5 минут, чтобы не нагружать домофон'); }, VIDEO_LIMIT_MS);
   if (!authInfo.video || videoMode === 'snap') return startSnap(my);
   video.hidden = false; snap.hidden = true;
   try {
@@ -372,7 +430,8 @@ async function startWebRTC(my) {
     conn.addEventListener('icegatheringstatechange', () => { if (conn.iceGatheringState === 'complete') { clearTimeout(t); r(); } });
   });
   if (my !== gen) return;
-  const ans = await api('POST', `/api/devices/${id}/webrtc`, { type: 'offer', sdp: conn.localDescription.sdp });
+  // канал разговора (talk=1) открываем только когда действительно говорим
+  const ans = await api('POST', `/api/devices/${id}/webrtc${talking ? '?talk=1' : ''}`, { type: 'offer', sdp: conn.localDescription.sdp });
   if (my !== gen) return;
   await conn.setRemoteDescription({ type: 'answer', sdp: ans.sdp });
   setTimeout(() => {

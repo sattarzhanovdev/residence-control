@@ -2,6 +2,9 @@
 пароли.txt
 devices.json
 config.json
+sessions.json
+residence.db*
+faces/
 go2rtc*.yaml
 tls/
 data/
