@@ -8,9 +8,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Домофон">
+  <meta name="apple-mobile-web-app-title" content="Amanat">
   <meta name="format-detection" content="telephone=no">
-  <title>Домофон</title>
+  <title>Amanat Residence</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -39,6 +39,8 @@
   <symbol id="i-hangup" viewBox="0 0 24 24"><path d="M3 13.6c5-4.6 13-4.6 18 0l-1.9 2.6-3.6-1.3-.4-2.4a10 10 0 00-6.2 0l-.4 2.4-3.6 1.3z" fill="currentColor"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-bill" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3zM9 8h6M9 11.5h6M9 15h3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gate" viewBox="0 0 24 24"><path d="M4 20V8l4-3v15M20 20V8l-4-3v15M8 9h8M8 13h8M8 17h8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3.5v11M8 7.5l4-4 4 4M6 11v8a1.5 1.5 0 001.5 1.5h9A1.5 1.5 0 0018 19v-8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 
@@ -46,31 +48,18 @@
 <main class="auth" id="auth" hidden>
   <div class="auth-head">
     <img src="icons/icon.svg" alt="" class="auth-logo">
-    <h1>Домофон</h1>
+    <h1>Amanat Residence</h1>
     <p id="authSub">Вход для жителей</p>
   </div>
 
   <form id="loginForm" class="auth-form" novalidate>
     <label class="field"><span>Телефон</span>
-      <input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00" required></label>
-    <label class="field"><span>Пароль</span>
-      <input name="password" type="password" autocomplete="current-password" required></label>
+      <input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+996 700 000 000" required></label>
+    <label class="field"><span>Код или пароль</span>
+      <input name="code" type="password" autocomplete="current-password" required></label>
+    <p class="hint">В первый раз войдите по 6-значному коду из управляющей компании — потом можно задать свой пароль.</p>
     <p class="form-error" role="alert"></p>
     <button class="btn primary block" type="submit">Войти</button>
-    <button class="btn plain block" type="button" data-auth="activate">У меня есть код приглашения</button>
-  </form>
-
-  <form id="activateForm" class="auth-form" novalidate hidden>
-    <label class="field"><span>Код приглашения</span>
-      <input name="code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="9" required class="code-input"></label>
-    <label class="field"><span>Ваш телефон</span>
-      <input name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 700 000 00 00" required></label>
-    <label class="field"><span>Придумайте пароль</span>
-      <input name="password" type="password" autocomplete="new-password" minlength="6" placeholder="минимум 6 символов" required></label>
-    <p class="hint">По телефону и паролю вы будете входить в приложение. Код даёт администратор дома.</p>
-    <p class="form-error" role="alert"></p>
-    <button class="btn primary block" type="submit">Продолжить</button>
-    <button class="btn plain block" type="button" data-auth="login">У меня уже есть пароль</button>
   </form>
 </main>
 
@@ -83,10 +72,12 @@
     <header class="top">
       <div>
         <p class="eyebrow" id="homeStatus"><span class="dot"></span><span>Подключение…</span></p>
-        <h1 id="entrance">Домофон</h1>
+        <h1 id="entrance">Amanat</h1>
       </div>
       <button class="avatar" id="profileBtn" aria-label="Профиль"></button>
     </header>
+
+    <div class="doors" id="doorTabs" hidden></div>
 
     <button class="cam" id="cam" aria-label="Смотреть видео с домофона">
       <img id="camImg" alt="">
@@ -101,6 +92,12 @@
         <span class="open-label">Открыть дверь</span>
       </button>
     </div>
+
+    <a class="due" id="dueBanner" href="#bills" hidden>
+      <svg><use href="#i-bill"/></svg>
+      <div><b id="dueTitle">К оплате</b><span id="dueText"></span></div>
+      <svg class="chev"><use href="#i-chevron"/></svg>
+    </a>
 
     <div class="install" id="installBanner" hidden>
       <svg><use href="#i-share"/></svg>
@@ -147,6 +144,16 @@
     <p class="foot-note" id="accessNote"></p>
   </section>
 
+  <!-- Счета -->
+  <section class="view" id="view-bills" hidden>
+    <header class="top"><h1>Счета</h1></header>
+    <div class="card total-card" id="billsTotal"></div>
+    <h3 class="group-title" id="unpaidTitle">К оплате</h3>
+    <ul class="list" id="unpaidList"></ul>
+    <h3 class="group-title" id="paidTitle">Оплачено</h3>
+    <ul class="list" id="paidList"></ul>
+  </section>
+
   <!-- История -->
   <section class="view" id="view-history" hidden>
     <header class="top"><h1>История</h1></header>
@@ -157,6 +164,7 @@
   <nav class="tabbar" id="tabbar">
     <a href="#home" data-tab="home"><svg><use href="#i-home"/></svg>Дверь</a>
     <a href="#keys" data-tab="keys"><svg><use href="#i-key"/></svg>Ключи</a>
+    <a href="#bills" data-tab="bills"><svg><use href="#i-bill"/></svg>Счета<i class="badge" id="billsBadge" hidden></i></a>
     <a href="#history" data-tab="history"><svg><use href="#i-history"/></svg>История</a>
   </nav>
 </div>

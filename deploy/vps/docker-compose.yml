@@ -13,8 +13,9 @@ services:
     network_mode: host
     restart: unless-stopped
     environment:
-      PORT: "3000"
-      BIND_HOST: "127.0.0.1"          # только локально — снаружи доступ через Caddy
+      PORT: "3000"                    # админ-панель — только через Tailscale (tailscale serve)
+      APP_PORT: "8090"                # приложение жителей — наружу через Caddy
+      BIND_HOST: "127.0.0.1"          # только локально — снаружи доступ через Caddy и Tailscale
       DATA_DIR: /data
       GO2RTC_URL: http://127.0.0.1:1984
       GO2RTC_CONFIG: /video/go2rtc.yaml

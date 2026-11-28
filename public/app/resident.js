@@ -1,6 +1,7 @@
 'use strict';
-// Приложение жителя: дверь, камера и разговор, звонки, Face ID, чипы, код и история.
-// Житель видит только свой подъезд — сервер сам ограничивает все запросы его домофоном и его записью.
+// Веб-приложение жителя Amanat Residence: двери (свой подъезд и калитки), камера и разговор, звонок,
+// Face ID, чипы, код, счета и история. Работает с тем же API, что и приложение из App Store / Google Play
+// (/api/app/*). Сервер сам ограничивает жителя его дверьми и его записью в реестре.
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -10,46 +11,33 @@ const LS = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
   del: (k) => { try { localStorage.removeItem(k); } catch {} },
 };
-// В мобильном приложении (Capacitor) страница лежит внутри приложения, а API — на сервере из config.js
+// адрес API: пустой — тот же сервер, что отдал страницу (см. config.js)
 const API = String(window.APP_CONFIG?.apiBase || '').replace(/\/$/, '');
-const Cap = window.Capacitor;
-const NATIVE = !!Cap?.isNativePlatform?.();
-const PLATFORM = NATIVE ? Cap.getPlatform() : 'web';
-const plugin = (name) => (NATIVE ? Cap.Plugins?.[name] || null : null);
-
-// Вибрация: на iPhone в браузере её нет, в приложении — системная «тактильная отдача»
-function haptic(p) {
-  const H = plugin('Haptics');
-  if (H) {
-    try {
-      if (Array.isArray(p) && p[0] >= 300) H.vibrate({ duration: 700 });
-      else if (Array.isArray(p)) H.notification({ type: 'SUCCESS' });
-      else if (p >= 200) H.notification({ type: 'ERROR' });
-      else H.impact({ style: p > 12 ? 'MEDIUM' : 'LIGHT' });
-    } catch {}
-    return;
-  }
-  try { navigator.vibrate?.(p); } catch {}
-}
-const isStandalone = () => NATIVE || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const haptic = (p) => { try { navigator.vibrate?.(p); } catch {} };
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-let token = LS.get('residentToken') || '';
-let me = null;
-try { me = JSON.parse(LS.get('residentMe') || 'null'); } catch {}
+let token = LS.get('amanat.token') || '';
+let me = null;            // { resident, due, keys }
+let features = { video: false, push: false, maxCards: 5 };
+let doors = [];           // [{ id, name, kind, entrance }]
+let doorId = LS.get('amanat.door') || '';
 let tab = 'home';
 let hist = [];
+try { me = JSON.parse(LS.get('amanat.me') || 'null'); doors = JSON.parse(LS.get('amanat.doors') || '[]'); } catch {}
+const door = () => doors.find((d) => d.id === doorId) || doors[0] || null;
+const mainDoor = () => doors.find((d) => d.kind === 'entrance') || doors[0] || null;
 
 // ---------- сеть ----------
 async function api(method, url, body, raw) {
-  const opts = { method, headers: { 'X-Resident': token } };
+  const opts = { method, headers: token ? { Authorization: `Bearer ${token}` } : {} };
   if (body instanceof Blob) { opts.headers['Content-Type'] = 'image/jpeg'; opts.body = body; }
   else if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   let r;
-  try { r = await fetch(`${API}/api/r/${url}`, opts); } catch { throw new Error('Нет связи с сервером. Проверьте интернет.'); }
+  try { r = await fetch(`${API}/api/app/${url}`, opts); } catch { throw new Error('Нет связи с сервером. Проверьте интернет.'); }
   if (raw && r.ok) return r;
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && !/^(login|activate)$/.test(url)) { logoutLocal(); throw new Error('Войдите снова'); }
+  if (r.status === 401 && url !== 'login') { logoutLocal(); throw new Error('Войдите снова'); }
   if (!r.ok) { const e = new Error(d.error || `Ошибка ${r.status}`); e.status = r.status; throw e; }
   return d;
 }
@@ -66,32 +54,37 @@ function setImg(img, blob) {
 }
 
 // ---------- форматирование ----------
+// Телефон Кыргызстана: +996 XXX XXX XXX
 function fmtPhone(d) {
   d = String(d || '').replace(/\D/g, '');
   if (!d) return '';
-  const p = [d.slice(0, 1), d.slice(1, 4), d.slice(4, 7), d.slice(7, 9), d.slice(9, 11)].filter(Boolean);
+  const p = [d.slice(0, 3), d.slice(3, 6), d.slice(6, 9), d.slice(9, 12)].filter(Boolean);
   return '+' + p.join(' ');
 }
 function phoneMask(input) {
   input.addEventListener('input', (e) => {
     if (e.inputType && e.inputType.startsWith('delete')) return; // не мешаем стирать
     let d = input.value.replace(/\D/g, '');
-    if (d[0] === '8') d = '7' + d.slice(1);
-    if (d && d[0] !== '7') d = '7' + d;
-    input.value = fmtPhone(d.slice(0, 11));
+    if (d.startsWith('0')) d = d.slice(1);                         // 0700… → 700…
+    if (d && !d.startsWith('996')) d = '996' + d;
+    input.value = fmtPhone(d.slice(0, 12));
   });
 }
+// суммы API отдаёт уже в сомах (в базе — в тыйынах, переводит сервер)
+const money = (som) => `${Number(som).toLocaleString('ru-RU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} сом`;
 const pad = (n) => String(n).padStart(2, '0');
 const hhmm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const dateRu = (t, withYear) => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(withYear ? { year: 'numeric' } : {}) });
 function dayLabel(t) {
   const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
   const diff = Math.round((today - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
   if (diff === 0) return 'Сегодня';
   if (diff === 1) return 'Вчера';
-  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+  return dateRu(t, d.getFullYear() !== today.getFullYear());
 }
 const initials = (name) => (String(name || '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('') || '•').toUpperCase();
 const maskNo = (no) => (String(no).length > 6 ? `•••• ${String(no).slice(-4)}` : String(no));
+const doorIcon = (d) => (d.kind === 'gate' ? 'i-gate' : 'i-door');
 
 // ---------- оверлеи: шторка, видео, звонок. Кнопка «Назад» на Android закрывает верхний ----------
 const overlays = [];
@@ -140,9 +133,8 @@ function openSheet(html, mount, onClose) {
 }
 const closeSheet = () => sheetClose?.();
 $('#sheetScrim').onclick = closeSheet;
-// внутри шторки можно менять шаги, не закрывая её
 const sheetStep = (html, mount) => { $('#sheetBody').innerHTML = html; $('#sheet').scrollTop = 0; mount?.($('#sheetBody')); };
-const sheetError = (msg) => { const p = $('#sheetBody .form-error'); if (p) p.textContent = msg; else toast(msg, 'bad'); };
+const sheetError = (msg) => { const p = $('#sheetBody .form-error'); if (p) p.textContent = msg; else if (msg) toast(msg, 'bad'); };
 
 function confirmSheet(title, text, okText, danger) {
   return new Promise((resolve) => {
@@ -158,72 +150,53 @@ function confirmSheet(title, text, okText, danger) {
 }
 
 // ---------- вход ----------
-function showAuth(mode) {
+function showAuth() {
   stopLoops();
   $('#shell').hidden = true; $('#auth').hidden = false;
-  setAuthMode(mode);
+  $('.form-error', $('#loginForm')).textContent = '';
 }
-function setAuthMode(mode) {
-  $('#loginForm').hidden = mode !== 'login';
-  $('#activateForm').hidden = mode !== 'activate';
-  $('#authSub').textContent = mode === 'activate' ? 'Подключение по приглашению' : 'Вход для жителей';
-  $$('.form-error', $('#auth')).forEach((p) => (p.textContent = ''));
-}
-$$('[data-auth]').forEach((b) => (b.onclick = () => {
-  if (b.dataset.auth === 'login' && token) return enterApp();
-  setAuthMode(b.dataset.auth);
-}));
 $$('input[type=tel]').forEach(phoneMask);
-$('#activateForm').elements.code.addEventListener('input', (e) => {
-  const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-  e.target.value = v.length > 4 ? `${v.slice(0, 4)}-${v.slice(4)}` : v;
-});
-
-async function authSubmit(form, url, check) {
-  const f = form.elements, err = $('.form-error', form), btn = $('button[type=submit]', form);
-  const body = Object.fromEntries(new FormData(form));
-  const problem = check(body);
-  if (problem) { err.textContent = problem; return; }
+$('#loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target, err = $('.form-error', form), btn = $('button[type=submit]', form);
+  const phone = form.elements.phone.value, code = form.elements.code.value;
+  if (phone.replace(/\D/g, '').length !== 12) { err.textContent = 'Введите номер полностью: +996 и 9 цифр'; return; }
+  if (!code) { err.textContent = 'Введите код или пароль'; return; }
   btn.disabled = true; err.textContent = '';
   try {
-    const d = await api('POST', url, body);
-    token = d.token; LS.set('residentToken', token);
-    form.reset(); f.password.blur();
+    const d = await api('POST', 'login', { phone, code });
+    token = d.token; LS.set('amanat.token', token);
+    form.reset();
+    // вошёл по 6-значному коду из УК — предложим задать свой пароль
+    const firstTime = /^\d{6}$/.test(code);
     enterApp();
-  } catch (e) { err.textContent = e.message; haptic(200); }
+    if (firstTime) setTimeout(() => passwordSheet(code, true), 900);
+  } catch (ex) { err.textContent = ex.message; haptic(200); }
   btn.disabled = false;
-}
-$('#loginForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  authSubmit(e.target, 'login', (b) => (b.phone.replace(/\D/g, '').length < 11 ? 'Введите номер телефона полностью'
-    : !b.password ? 'Введите пароль' : ''));
-});
-$('#activateForm').addEventListener('submit', (e) => {
-  e.preventDefault();
-  authSubmit(e.target, 'activate', (b) => (b.code.replace(/\W/g, '').length !== 8 ? 'Код состоит из 8 символов, например K7P2-9XQM'
-    : b.phone.replace(/\D/g, '').length < 11 ? 'Введите номер телефона полностью'
-      : b.password.length < 6 ? 'Пароль — минимум 6 символов' : ''));
 });
 
 function logoutLocal() {
-  token = ''; me = null; hist = [];
-  LS.del('residentToken'); LS.del('residentMe');
+  token = ''; me = null; hist = []; doors = [];
+  ['amanat.token', 'amanat.me', 'amanat.doors'].forEach(LS.del);
   closeViewer(); hideCall(); closeSheet();
-  showAuth('login');
+  showAuth();
 }
 
 // ---------- основное ----------
 function enterApp() {
   $('#auth').hidden = true; $('#shell').hidden = false;
   if (me) render();
-  if (!/^#(home|keys|history)$/.test(location.hash)) history.replaceState(null, '', '#home');
+  if (!/^#(home|keys|bills|history)$/.test(location.hash)) history.replaceState(null, '', '#home');
   route();
-  loadMe(); loadHistory();
+  loadAll();
   startLoops();
   $('#installBanner').hidden = isStandalone() || !!LS.get('installHidden');
-  if (NATIVE) {
-    setupPush(false).then((s) => { if (s === 'prompt' && !LS.get('pushAsked')) setTimeout(pushSheet, 1200); });
-  }
+}
+async function loadAll() {
+  api('GET', 'config').then((c) => { features = c.features || features; updateCtl(); }).catch(() => {});
+  await Promise.all([loadMe(), loadDoors()]);
+  loadHistory();
+  if (tab === 'bills') loadBills();
 }
 
 function setOnline(on, msg) {
@@ -231,61 +204,91 @@ function setOnline(on, msg) {
   $('.dot', st).className = 'dot ' + (on ? 'on' : 'off');
   $('span:last-child', st).textContent = on ? 'На связи' : 'Нет связи';
   $('#offline').hidden = on;
-  if (!on) $('#offline').textContent = msg || 'Нет связи с домофоном — показываю последние данные';
+  if (!on) $('#offline').textContent = msg || 'Нет связи с сервером — показываю последние данные';
 }
-
 async function loadMe() {
   try {
     me = await api('GET', 'me');
-    LS.set('residentMe', JSON.stringify(me));
+    LS.set('amanat.me', JSON.stringify(me));
     setOnline(true); render();
-  } catch (e) {
-    if (e.status === 410) setOnline(false, e.message);
-    else setOnline(false, me ? 'Нет связи с домофоном — показываю последние данные' : e.message);
-  }
+  } catch (e) { if (token) setOnline(false, e.message); }
+}
+async function loadDoors() {
+  try {
+    doors = await api('GET', 'doors');
+    LS.set('amanat.doors', JSON.stringify(doors));
+    if (!doors.some((d) => d.id === doorId)) doorId = mainDoor()?.id || '';
+    renderDoors();
+  } catch {}
 }
 
 function render() {
   if (!me) return;
-  $('#entrance').textContent = me.entrance;
-  $('#viewerTitle').textContent = me.entrance;
-  $('#callEntrance').textContent = me.entrance;
-  $('#profileBtn').textContent = initials(me.name);
-  const n = me.cards.length;
-  const tf = $('#tileFace'); tf.textContent = me.face ? 'Включён' : 'Не настроен'; tf.classList.toggle('ok', me.face);
+  const r = me.resident, k = me.keys || { cards: [], maxCards: 5 };
+  $('#profileBtn').textContent = initials(r.name);
+  // счета
+  const due = me.due || { count: 0, amount: 0 };
+  $('#dueBanner').hidden = !due.count;
+  $('#dueTitle').textContent = `К оплате ${money(due.amount)}`;
+  $('#dueText').textContent = due.count === 1 ? '1 счёт — нажмите, чтобы оплатить' : `${due.count} счёта — нажмите, чтобы оплатить`;
+  $('#billsBadge').hidden = !due.count; $('#billsBadge').textContent = due.count;
+  // плитки
+  const n = k.cards.length;
+  const tf = $('#tileFace'); tf.textContent = k.face ? 'Включён' : 'Не настроен'; tf.classList.toggle('ok', !!k.face);
   const tc = $('#tileChips'); tc.textContent = n ? `${n} шт.` : 'Нет'; tc.classList.toggle('ok', n > 0);
-  const tp = $('#tilePin'); tp.textContent = me.hasPin ? 'Задан' : 'Не задан'; tp.classList.toggle('ok', me.hasPin);
-
+  const tp = $('#tilePin'); tp.textContent = k.hasPin ? 'Задан' : 'Не задан'; tp.classList.toggle('ok', !!k.hasPin);
   // ключи
-  $('#faceIc').classList.toggle('on', me.face);
-  $('#faceTitle').textContent = me.face ? 'Face ID включён' : 'Face ID не настроен';
-  $('#faceText').textContent = me.face ? 'Дверь откроется, когда домофон узнает ваше лицо.' : 'Подойдите к двери — она откроется сама, без ключа и телефона.';
-  $('#faceSetup').textContent = me.face ? 'Переснять' : 'Настроить';
-  $('#faceOff').hidden = !me.face;
-  $('#chipsTitle').textContent = `Чипы и брелоки · ${n} из ${me.maxCards}`;
-  $('#chipList').innerHTML = n ? me.cards.map((c) => `
+  const syncing = k.sync && (k.sync.pending || k.sync.error);
+  $('#faceIc').classList.toggle('on', !!k.face);
+  $('#faceTitle').textContent = k.face ? 'Face ID включён' : 'Face ID не настроен';
+  $('#faceText').textContent = k.face
+    ? (syncing ? 'Фото записывается на домофоны вашего подъезда и калитки…' : 'Двери вашего подъезда и калитки откроются, когда домофон узнает ваше лицо.')
+    : 'Подойдите к двери — она откроется сама, без ключа и телефона.';
+  $('#faceSetup').textContent = k.face ? 'Переснять' : 'Настроить';
+  $('#faceOff').hidden = !k.face;
+  $('#chipsTitle').textContent = `Чипы и брелоки · ${n} из ${k.maxCards}`;
+  $('#chipList').innerHTML = n ? k.cards.map((c) => `
     <li class="row tap" data-card="${esc(c.cardNo)}">
       <span class="row-ic"><svg><use href="#i-chip"/></svg></span>
       <div class="grow"><b>${esc(c.label || 'Чип')}</b><span>${esc(maskNo(c.cardNo))}</span></div>
       <svg class="chev"><use href="#i-chevron"/></svg>
     </li>`).join('') : '<li class="empty-row">Чипов пока нет</li>';
-  $('#chipAdd').disabled = n >= me.maxCards;
-  $('#pinText').textContent = me.hasPin ? 'Задан · нажмите, чтобы изменить' : 'Не задан';
-  const forever = !me.end || me.end.startsWith('2037');
-  $('#accessNote').textContent = [me.room !== '' && `Квартира ${me.room}`, me.floor !== '' && `этаж ${me.floor}`,
-    !me.enabled ? 'доступ приостановлен администратором' : forever ? 'доступ бессрочный' : `доступ до ${new Date(me.end).toLocaleDateString('ru-RU')}`]
-    .filter(Boolean).join(' · ');
+  $('#chipAdd').disabled = n >= k.maxCards;
+  $('#pinText').textContent = k.hasPin ? 'Задан · нажмите, чтобы изменить' : 'Не задан';
+  const forever = !k.validTo || k.validTo.startsWith('2037');
+  $('#accessNote').textContent = [`Подъезд ${r.entrance}`, r.apartment && `квартира ${r.apartment}`, r.floor !== null && r.floor !== undefined && `этаж ${r.floor}`,
+    k.active === false ? 'доступ приостановлен управляющей компанией' : forever ? 'доступ бессрочный' : `доступ до ${dateRu(k.validTo, true)}`,
+    syncing ? 'изменения записываются на домофоны' : ''].filter(Boolean).join(' · ');
+  renderDoors();
 }
+
+function renderDoors() {
+  const d = door();
+  $('#entrance').textContent = d ? d.name : me ? `Подъезд ${me.resident.entrance}` : 'Amanat';
+  $('#viewerTitle').textContent = d?.name || '';
+  $('#doorTabs').hidden = doors.length < 2;
+  $('#doorTabs').innerHTML = doors.map((x) => `<button class="door-chip ${x.id === d?.id ? 'on' : ''}" data-door="${esc(x.id)}">
+    <svg><use href="#${doorIcon(x)}"/></svg>${esc(x.name)}</button>`).join('');
+}
+$('#doorTabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-door]');
+  if (!b || b.dataset.door === doorId) return;
+  doorId = b.dataset.door; LS.set('amanat.door', doorId);
+  haptic(8); renderDoors();
+  $('#camImg').removeAttribute('src'); $('#camMsg').textContent = 'Загрузка камеры…';
+  camTick(true);
+});
 
 // ---------- вкладки ----------
 function route() {
   const t = location.hash.slice(1);
-  tab = ['home', 'keys', 'history'].includes(t) ? t : 'home';
+  tab = ['home', 'keys', 'bills', 'history'].includes(t) ? t : 'home';
   for (const v of $$('.view')) v.hidden = v.id !== `view-${tab}`;
   for (const a of $$('#tabbar a')) a.classList.toggle('active', a.dataset.tab === tab);
   window.scrollTo(0, 0);
   if (tab === 'home') camTick();
   if (tab === 'history') loadHistory();
+  if (tab === 'bills') loadBills();
 }
 window.addEventListener('hashchange', () => { if (!$('#shell').hidden) route(); });
 // вкладки переключаем через whenSettled — чтобы закрытие шторки не вернуло на прошлую вкладку
@@ -295,23 +298,28 @@ $$('#tabbar a').forEach((a) => a.addEventListener('click', (e) => {
 }));
 
 // ---------- камера на главной ----------
-let camBusy = false;
-async function camTick() {
-  if (document.hidden || tab !== 'home' || $('#shell').hidden || viewerOn || callOn || camBusy) return;
+// Сервер отдаёт снимок не чаще раза в минуту на домофон (бережём домофоны), живое видео — по нажатию
+let camBusy = false, camAt = 0;
+async function camTick(force) {
+  const d = door();
+  if (!d || document.hidden || tab !== 'home' || $('#shell').hidden || viewerOn || callOn || camBusy) return;
+  if (!force && Date.now() - camAt < 30e3) return;
   camBusy = true;
   try {
-    const r = await api('GET', 'snapshot', null, true);
+    const r = await api('GET', `doors/${d.id}/snapshot`, null, true);
+    if (d.id !== door()?.id) return;
     setImg($('#camImg'), await r.blob());
-    $('#camMsg').textContent = '';
+    $('#camMsg').textContent = ''; camAt = Date.now();
   } catch { if (!$('#camImg').getAttribute('src')) $('#camMsg').textContent = 'Камера сейчас недоступна'; }
-  camBusy = false;
+  finally { camBusy = false; }
 }
 $('#cam').onclick = () => openViewer();
 
 // ---------- открыть дверь ----------
-async function doOpen() {
+async function doOpen(d = door()) {
+  if (!d) { toast('Нет доступных дверей', 'bad'); return false; }
   try {
-    await api('POST', 'open');
+    await api('POST', `doors/${d.id}/open`);
     haptic([20, 40, 20]);
     setTimeout(loadHistory, 2500);
     return true;
@@ -321,7 +329,7 @@ const openBtn = $('#openBtn');
 function setOpenState(s) {
   openBtn.classList.remove('busy', 'done', 'fail');
   if (s !== 'idle') openBtn.classList.add(s);
-  $('.open-label', openBtn).textContent = { idle: 'Открыть дверь', busy: 'Открываю…', done: 'Открыто', fail: 'Не удалось' }[s];
+  $('.open-label', openBtn).textContent = { idle: door()?.kind === 'gate' ? 'Открыть калитку' : 'Открыть дверь', busy: 'Открываю…', done: 'Открыто', fail: 'Не удалось' }[s];
   $('.open-ic use', openBtn).setAttribute('href', s === 'done' ? '#i-check' : '#i-lock');
 }
 openBtn.onclick = async () => {
@@ -334,12 +342,15 @@ openBtn.onclick = async () => {
 
 // ---------- видео и разговор ----------
 const video = $('#video'), snap = $('#snap');
-let pc = null, mic = null, vgen = 0, talking = false, viewerOn = false, closeViewerFn = null;
+let pc = null, mic = null, vgen = 0, talking = false, viewerOn = false, closeViewerFn = null, viewDoor = null;
 const viewerState = (t) => { $('#viewerState').textContent = t; };
 
 function openViewer(opts = {}) {
   if (viewerOn) { if (opts.talk && !talking) $('#talkBtn').click(); return; }
+  viewDoor = (opts.doorId && doors.find((d) => d.id === opts.doorId)) || door();
+  if (!viewDoor) return;
   viewerOn = true;
+  $('#viewerTitle').textContent = viewDoor.name;
   $('#viewer').hidden = false; $('#viewerHint').hidden = true;
   talking = false;
   closeViewerFn = (fromPop) => {
@@ -347,10 +358,10 @@ function openViewer(opts = {}) {
     viewerOn = false; stopStream(); talking = false;
     $('#viewer').hidden = true;
     if (!fromPop) popOverlay(closeViewerFn);
-    camTick();
+    camTick(true);
   };
   pushOverlay(closeViewerFn);
-  if (opts.talk) { video.muted = false; if (!startTalkCheck()) return startStream(); talking = true; }
+  if (opts.talk) { video.muted = false; if (startTalkCheck()) talking = true; }
   startStream();
 }
 const closeViewer = () => closeViewerFn?.();
@@ -364,7 +375,7 @@ function stopStream() {
   $('#viewerLive').hidden = true;
 }
 function updateCtl() {
-  const snapMode = !me?.video || video.hidden;
+  const snapMode = !features.video || video.hidden;
   $('#soundBtn').classList.toggle('on', !video.muted);
   $('#soundBtn use').setAttribute('href', video.muted ? '#i-mute' : '#i-sound');
   $('#talkBtn').classList.toggle('on', talking);
@@ -374,7 +385,7 @@ function updateCtl() {
 async function startStream() {
   stopStream();
   const my = vgen;
-  if (!me?.video) { updateCtl(); return startSnaps(my); }
+  if (!features.video) { video.hidden = true; updateCtl(); return startSnaps(my); }
   video.hidden = false; snap.hidden = true; updateCtl();
   viewerState(talking ? 'Включаю микрофон…' : 'Подключение…');
   try { await startWebRTC(my); }
@@ -385,6 +396,8 @@ async function startStream() {
     video.hidden = true; updateCtl(); startSnaps(my);
   }
 }
+// Живое видео — 5 минут, потом пауза: долгие трансляции нагружают домофон
+const VIDEO_LIMIT = 5 * 60e3;
 async function startWebRTC(my) {
   const conn = new RTCPeerConnection();
   pc = conn;
@@ -401,6 +414,9 @@ async function startWebRTC(my) {
     if (conn.connectionState === 'connected') {
       $('#viewerLive').hidden = false;
       viewerState(talking ? 'Микрофон включён — вас слышат у двери' : 'Видео в реальном времени');
+      setTimeout(() => {
+        if (my === vgen && viewerOn) { stopStream(); viewerState('Трансляция на паузе — нажмите «Говорить» или закройте и откройте снова'); }
+      }, VIDEO_LIMIT);
     }
     if (conn.connectionState === 'failed' || conn.connectionState === 'disconnected') {
       $('#viewerLive').hidden = true; viewerState('Связь прервалась, переподключаюсь…');
@@ -414,7 +430,8 @@ async function startWebRTC(my) {
     conn.addEventListener('icegatheringstatechange', () => { if (conn.iceGatheringState === 'complete') { clearTimeout(t); r(); } });
   });
   if (my !== vgen) return;
-  const ans = await api('POST', 'webrtc', { type: 'offer', sdp: conn.localDescription.sdp });
+  // разговор — отдельный поток: канал разговора на домофоне открывается только по кнопке «Говорить»
+  const ans = await api('POST', `doors/${viewDoor.id}/webrtc${talking ? '?talk=1' : ''}`, { type: 'offer', sdp: conn.localDescription.sdp });
   if (my !== vgen) return;
   await conn.setRemoteDescription({ type: 'answer', sdp: ans.sdp });
   setTimeout(() => {
@@ -426,11 +443,11 @@ async function startWebRTC(my) {
 }
 async function startSnaps(my) {
   video.hidden = true; snap.hidden = false;
-  if (!me?.video) viewerState('Снимки каждую секунду');
+  viewerState('Снимок с камеры (обновляется раз в минуту)');
   while (my === vgen && viewerOn) {
-    try { const r = await api('GET', 'snapshot', null, true); if (my !== vgen) return; setImg(snap, await r.blob()); }
+    try { const r = await api('GET', `doors/${viewDoor.id}/snapshot`, null, true); if (my !== vgen) return; setImg(snap, await r.blob()); }
     catch (e) { viewerState(e.message); }
-    await new Promise((r) => setTimeout(r, 1000));
+    await new Promise((r) => setTimeout(r, 20000));
   }
 }
 function showHint(html) { $('#viewerHint').innerHTML = html; $('#viewerHint').hidden = false; }
@@ -444,9 +461,7 @@ function micError(e) {
 // говорить можно только по защищённому адресу (https) — иначе браузер не даст микрофон
 function startTalkCheck() {
   if (window.isSecureContext && navigator.mediaDevices) return true;
-  const url = me?.httpsPort ? `https://${location.hostname}:${me.httpsPort}/app/` : '';
-  showHint(url ? `Чтобы говорить, откройте приложение по защищённому адресу: <a href="${esc(url)}">${esc(url)}</a>`
-    : 'Чтобы говорить, приложение нужно открыть по защищённому адресу (https).');
+  showHint('Чтобы говорить, откройте приложение по защищённому адресу (https).');
   return false;
 }
 $('#soundBtn').onclick = () => { video.muted = !video.muted; video.play().catch(() => {}); updateCtl(); };
@@ -461,14 +476,14 @@ $('#viewerOpen').onclick = async (e) => {
   const b = e.currentTarget;
   if (b.disabled) return;
   b.disabled = true; haptic(8);
-  const ok = await doOpen();
+  const ok = await doOpen(viewDoor);
   b.disabled = false;
   if (ok) { b.classList.add('done'); viewerState('Дверь открыта'); setTimeout(() => b.classList.remove('done'), 2500); }
 };
 $('#shotBtn').onclick = async () => {
   try {
-    const blob = await (await api('GET', 'snapshot', null, true)).blob();
-    const d = new Date(), name = `домофон-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
+    const blob = await (await api('GET', `doors/${viewDoor.id}/snapshot`, null, true)).blob();
+    const d = new Date(), name = `amanat-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.jpg`;
     const file = new File([blob], name, { type: 'image/jpeg' });
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }).catch(() => {}); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
@@ -477,8 +492,8 @@ $('#shotBtn').onclick = async () => {
   } catch (e) { toast(e.message, 'bad'); }
 };
 
-// ---------- входящий звонок ----------
-let callOn = false, ignoreRing = false, callFx = null, closeCallFn = null;
+// ---------- входящий звонок (домофон своего подъезда) ----------
+let callOn = false, ignoreRing = false, callFx = null, closeCallFn = null, callDoor = null;
 let actx = null; // звук можно включить только после касания экрана
 document.addEventListener('pointerdown', () => {
   try { if (!actx) actx = new AudioContext(); else if (actx.state === 'suspended') actx.resume(); } catch {}
@@ -497,15 +512,16 @@ async function pollCall() {
   if (document.hidden || $('#shell').hidden) return;
   try {
     const r = await api('GET', 'call');
-    const ringing = r.status === 'ring';
-    if (!ringing) ignoreRing = false;
-    if (ringing && !callOn && !ignoreRing && !viewerOn) showCall();
-    if (!ringing && callOn) hideCall();
+    if (!r.ringing) ignoreRing = false;
+    if (r.ringing && !callOn && !ignoreRing && !viewerOn) showCall(r.ringing);
+    if (!r.ringing && callOn) hideCall();
   } catch {}
 }
-function showCall() {
-  callOn = true; closeSheet();
+function showCall(d) {
+  callOn = true; callDoor = d; closeSheet();
   $('#call').hidden = false;
+  $('#callEntrance').textContent = d.name;
+  $('#callImg').removeAttribute('src');
   $('#callOpen').classList.remove('done');
   $('#callOpen').lastChild.textContent = 'Открыть дверь';
   closeCallFn = (fromPop) => {
@@ -514,29 +530,28 @@ function showCall() {
     if (!fromPop) popOverlay(closeCallFn);
   };
   pushOverlay(closeCallFn);
-  const fx = async () => {
-    haptic([400, 200, 400]); ringTone();
-    try { const r = await api('GET', 'snapshot', null, true); if (callOn) setImg($('#callImg'), await r.blob()); } catch {}
-  };
+  api('GET', `doors/${d.id}/snapshot`, null, true).then(async (r) => { if (callOn) setImg($('#callImg'), await r.blob()); }).catch(() => {});
+  const fx = () => { haptic([400, 200, 400]); ringTone(); };
   fx(); callFx = setInterval(fx, 2000);
 }
 const hideCall = () => closeCallFn?.();
 $('#callOpen').onclick = async (e) => {
   const b = e.currentTarget;
-  if (b.disabled) return;
+  if (b.disabled || !callDoor) return;
   b.disabled = true;
-  const ok = await doOpen();
+  const ok = await doOpen(doors.find((d) => d.id === callDoor.id) || callDoor);
   b.disabled = false;
   if (ok) { b.classList.add('done'); b.lastChild.textContent = 'Дверь открыта'; ignoreRing = true; setTimeout(hideCall, 2000); }
 };
 $('#callAnswer').onclick = async () => {
-  api('POST', 'call', { cmd: 'answer' }).catch(() => {});
+  const id = callDoor?.id;
+  api('POST', `doors/${id}/call`, { cmd: 'answer' }).catch(() => {});
   ignoreRing = true; hideCall();
-  openViewer({ talk: true });
+  openViewer({ talk: true, doorId: id });
 };
 $('#callHangup').onclick = async () => {
   ignoreRing = true; hideCall();
-  try { await api('POST', 'call', { cmd: 'hangUp' }); toast('Звонок сброшен'); } catch (e) { toast(e.message, 'bad'); }
+  try { await api('POST', `doors/${callDoor?.id}/call`, { cmd: 'hangUp' }); toast('Звонок сброшен'); } catch (e) { toast(e.message, 'bad'); }
 };
 $('#callLater').onclick = () => { ignoreRing = true; hideCall(); };
 
@@ -544,34 +559,101 @@ $('#callLater').onclick = () => { ignoreRing = true; hideCall(); };
 function histIcon(it) {
   const t = it.text.toLowerCase();
   const ic = /лиц|face/.test(t) ? 'i-face' : /карт|чип/.test(t) ? 'i-chip' : /pin|код/.test(t) ? 'i-pin' : 'i-door';
-  const cls = /не распознан|неверн|без доступа|просроч|неизвестн/.test(t) ? 'bad' : it.ok ? 'ok' : 'neutral';
+  const cls = !it.ok ? 'bad' : it.source === 'app' && !/откры/.test(t) ? 'neutral' : 'ok';
   return `<span class="row-ic ${cls}"><svg><use href="#${ic}"/></svg></span>`;
 }
-const histRow = (it) => `<li class="row">${histIcon(it)}<div class="grow"><b>${esc(it.text)}</b><span>${it.source === 'app' ? 'В приложении' : 'На домофоне'}</span></div><time>${hhmm(it.t)}</time></li>`;
+const histRow = (it) => `<li class="row">${histIcon(it)}<div class="grow"><b>${esc(it.text)}</b><span>${esc(it.door)}${it.source === 'app' ? ' · в приложении' : ''}</span></div><time>${hhmm(it.at)}</time></li>`;
 function renderHistory(deviceError) {
   $('#recent').innerHTML = hist.length ? hist.slice(0, 3).map(histRow).join('') : '<li class="empty-row">Пока пусто — откройте дверь, и запись появится здесь</li>';
   const groups = [];
   for (const it of hist) {
-    const label = dayLabel(it.t);
+    const label = dayLabel(it.at);
     if (!groups.length || groups[groups.length - 1].label !== label) groups.push({ label, items: [] });
     groups[groups.length - 1].items.push(it);
   }
-  $('#historyList').innerHTML = (deviceError ? `<p class="foot-note">Домофон не ответил — показаны только действия в приложении.</p>` : '') +
+  $('#historyList').innerHTML = (deviceError ? '<p class="foot-note">Часть домофонов не ответила — проходы с них появятся позже.</p>' : '') +
     (groups.length ? groups.map((g) => `<p class="day">${esc(g.label)}</p><ul class="list">${g.items.map(histRow).join('')}</ul>`).join('')
       : '<p class="empty-row">За 30 дней записей нет</p>');
 }
 async function loadHistory() {
-  try { const r = await api('GET', 'history'); hist = r.items; renderHistory(r.deviceError); }
-  catch (e) { if (!hist.length) $('#historyList').innerHTML = `<p class="empty-row">${esc(e.message)}</p>`; }
+  try {
+    const r = await api('GET', 'history', null, true);
+    hist = await r.json();
+    renderHistory(decodeURIComponent(r.headers.get('X-Device-Error') || ''));
+  } catch (e) { if (!hist.length) $('#historyList').innerHTML = `<p class="empty-row">${esc(e.message)}</p>`; }
+}
+
+// ---------- счета ----------
+let invoices = [], providers = [];
+const invRow = (i) => `
+  <li class="row ${i.status === 'unpaid' ? 'tap' : ''}" data-inv="${i.id}">
+    <span class="row-ic ${i.status === 'paid' ? 'ok' : i.overdue ? 'bad' : ''}"><svg><use href="#i-bill"/></svg></span>
+    <div class="grow"><b>${esc(i.title)}</b>
+      <span class="${i.overdue && i.status === 'unpaid' ? 'overdue' : ''}">${esc([i.period, i.status === 'paid' && i.paidAt ? `оплачен ${dateRu(i.paidAt)}`
+        : i.dueDate ? `${i.overdue ? 'просрочен, срок был' : 'оплатить до'} ${dateRu(i.dueDate)}` : '', i.status === 'cancelled' ? 'отменён' : ''].filter(Boolean).join(' · '))}</span></div>
+    <span class="amount">${money(i.amount)}</span>
+  </li>`;
+async function loadBills() {
+  try {
+    [invoices, { providers }] = await Promise.all([api('GET', 'invoices'), api('GET', 'config')]);
+    const unpaid = invoices.filter((i) => i.status === 'unpaid'), paid = invoices.filter((i) => i.status !== 'unpaid');
+    const sum = unpaid.reduce((s, i) => s + i.amount, 0);
+    $('#billsTotal').innerHTML = unpaid.length
+      ? `<span class="muted">К оплате</span><span class="sum">${money(sum)}</span><span class="muted">${unpaid.length} ${unpaid.length === 1 ? 'счёт' : 'счёта'}</span>`
+      : '<span class="muted">Всё оплачено</span><span class="sum">0 сом</span><span class="muted">Новые счета появятся здесь</span>';
+    $('#unpaidTitle').hidden = !unpaid.length; $('#unpaidList').innerHTML = unpaid.map(invRow).join('');
+    $('#paidTitle').hidden = !paid.length; $('#paidList').innerHTML = paid.map(invRow).join('');
+  } catch (e) { $('#billsTotal').innerHTML = `<span class="muted">${esc(e.message)}</span>`; }
+}
+$('#unpaidList').addEventListener('click', (e) => {
+  const li = e.target.closest('[data-inv]');
+  const inv = li && invoices.find((i) => String(i.id) === li.dataset.inv);
+  if (inv) paySheet(inv);
+});
+function paySheet(inv) {
+  openSheet(`
+    <h2>${esc(inv.title)}</h2>
+    <p class="lead">${esc([inv.number && `Счёт № ${inv.number}`, inv.period].filter(Boolean).join(' · '))}</p>
+    <div class="card total-card" style="margin:0 0 16px"><span class="muted">Сумма</span><span class="sum">${money(inv.amount)}</span></div>
+    <p class="form-error"></p>
+    <div class="stack">
+      ${(providers.length ? providers : [{ id: 'demo', title: 'Оплатить' }]).map((p) => `<button class="btn primary block" data-pay="${esc(p.id)}">${esc(p.title)}</button>`).join('')}
+      <button class="btn plain block" data-cancel>Отмена</button>
+    </div>`, (el) => {
+    $('[data-cancel]', el).onclick = closeSheet;
+    $$('[data-pay]', el).forEach((b) => (b.onclick = async () => {
+      b.disabled = true;
+      try {
+        const r = await api('POST', `invoices/${inv.id}/pay`, { provider: b.dataset.pay });
+        if (r.action?.url) {
+          LS.set('amanat.payment', r.paymentId);
+          location.href = r.action.url;      // страница оплаты банка; после оплаты вернёт сюда
+        } else sheetError('Банк не вернул ссылку на оплату');
+      } catch (e) { sheetError(e.message); b.disabled = false; }
+    }));
+  });
+}
+// вернулись со страницы оплаты — проверим, прошёл ли платёж
+async function checkPayment() {
+  const id = LS.get('amanat.payment');
+  if (!id || !token) return;
+  LS.del('amanat.payment');
+  try {
+    const s = await api('GET', `payments/${id}`);
+    if (s.status === 'succeeded') { toast('Оплата прошла — спасибо!', 'ok'); haptic([20, 40, 20]); }
+    else if (s.status === 'pending') toast('Платёж обрабатывается — статус обновится в течение пары минут');
+    else toast('Оплата не прошла', 'bad');
+    loadMe(); if (tab === 'bills') loadBills();
+  } catch {}
 }
 
 // ---------- чипы ----------
 $('#chipAdd').onclick = () => openSheet(`
   <h2>Добавить чип</h2>
-  <p class="lead">Чип или брелок будет открывать дверь вашего подъезда</p>
+  <p class="lead">Чип будет открывать двери вашего подъезда и калитки</p>
   <div class="stack">
     <button class="choice" data-k="tap"><span class="row-ic"><svg><use href="#i-chip"/></svg></span>
-      <div class="grow"><b>Приложить к домофону</b><span>Вы у двери — поднесёте чип к считывателю</span></div><svg class="chev"><use href="#i-chevron"/></svg></button>
+      <div class="grow"><b>Приложить к домофону</b><span>Вы у двери подъезда — поднесёте чип к считывателю</span></div><svg class="chev"><use href="#i-chevron"/></svg></button>
     <button class="choice" data-k="manual"><span class="row-ic"><svg><use href="#i-pin"/></svg></span>
       <div class="grow"><b>Ввести номер</b><span>Номер напечатан на карте или брелоке</span></div><svg class="chev"><use href="#i-chevron"/></svg></button>
   </div>`, (el) => {
@@ -580,23 +662,24 @@ $('#chipAdd').onclick = () => openSheet(`
 });
 
 function captureStep() {
+  const d = mainDoor();
+  if (!d) return sheetError('Нет домофона подъезда');
   let left = 25, active = true;
   sheetStep(`
     <h2>Поднесите чип</h2>
-    <p class="lead">Приложите чип или брелок к считывателю домофона и подержите секунду</p>
+    <p class="lead">Приложите чип к считывателю домофона «${esc(d.name)}» и подержите секунду</p>
     <div class="reader"><div class="reader-ic"><svg><use href="#i-chip"/></svg></div></div>
     <p class="countdown" id="cd">Жду чип · ${left} с</p>
     <p class="form-error"></p>
     <div class="stack"><button class="btn plain block" data-cancel>Отмена</button></div>`, (el) => {
     $('[data-cancel]', el).onclick = () => { active = false; closeSheet(); };
   });
-  const body = $('#sheetBody');
   const timer = setInterval(() => {
-    const cd = $('#cd', body);
-    if (!cd || $('#sheetBody') !== body || !sheetClose) return clearInterval(timer);
+    const cd = $('#cd');
+    if (!cd || !sheetClose) return clearInterval(timer);
     left = Math.max(0, left - 1); cd.textContent = left ? `Жду чип · ${left} с` : 'Проверяю…';
   }, 1000);
-  api('POST', 'capture-card').then((r) => {
+  api('POST', `doors/${d.id}/capture-card`).then((r) => {
     clearInterval(timer);
     if (!active || !sheetClose || !$('#cd')) return;
     haptic([20, 40, 20]);
@@ -633,7 +716,7 @@ function manualStep() {
     <h2>Ввести номер</h2>
     <p class="lead">Перепишите номер с карты или брелока</p>
     <div class="stack">
-      <label class="field"><span>Номер чипа</span><input name="no" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Например: 0012345678"></label>
+      <label class="field"><span>Номер чипа</span><input name="no" autocapitalize="characters" spellcheck="false" maxlength="32" placeholder="Например: 0012345678"></label>
       <label class="field"><span>Название</span><input name="label" maxlength="40" placeholder="Например: Брелок на ключах"></label>
       <p class="form-error"></p>
       <button class="btn primary block" data-save>Сохранить</button>
@@ -649,15 +732,14 @@ function manualStep() {
 async function saveChip(cardNo, label, btn) {
   btn.disabled = true;
   try {
-    await api('POST', 'cards', { cardNo, label });
-    haptic([20, 40, 20]); toast('Чип добавлен — можно пользоваться', 'ok');
-    closeSheet(); loadMe(); setTimeout(loadHistory, 500);
+    me.keys = await api('POST', 'cards', { cardNo, label });
+    haptic([20, 40, 20]); toast('Чип добавлен — записываю на домофоны подъезда и калитки', 'ok');
+    closeSheet(); render(); setTimeout(loadHistory, 500);
   } catch (e) { sheetError(e.message); btn.disabled = false; }
 }
 $('#chipList').addEventListener('click', (e) => {
   const li = e.target.closest('[data-card]');
-  if (!li) return;
-  const c = me.cards.find((x) => x.cardNo === li.dataset.card);
+  const c = li && me?.keys?.cards.find((x) => x.cardNo === li.dataset.card);
   if (!c) return;
   openSheet(`
     <h2>${esc(c.label || 'Чип')}</h2>
@@ -670,7 +752,7 @@ $('#chipList').addEventListener('click', (e) => {
     </div>`, (el) => {
     $('[data-save]', el).onclick = async (ev) => {
       const b = ev.currentTarget; b.disabled = true;
-      try { await api('PUT', `cards/${encodeURIComponent(c.cardNo)}`, { label: $('input', el).value.trim() }); toast('Сохранено', 'ok'); closeSheet(); loadMe(); }
+      try { me.keys = await api('PUT', `cards/${encodeURIComponent(c.cardNo)}`, { label: $('input', el).value.trim() }); toast('Сохранено', 'ok'); closeSheet(); render(); }
       catch (err) { sheetError(err.message); b.disabled = false; }
     };
     let armed = false;
@@ -678,7 +760,7 @@ $('#chipList').addEventListener('click', (e) => {
       const b = ev.currentTarget;
       if (!armed) { armed = true; haptic(15); b.textContent = 'Нажмите ещё раз, чтобы удалить'; setTimeout(() => { armed = false; if (b.isConnected) b.textContent = 'Удалить чип'; }, 3000); return; }
       b.disabled = true;
-      try { await api('DELETE', `cards/${encodeURIComponent(c.cardNo)}`); toast('Чип удалён — он больше не откроет дверь'); closeSheet(); loadMe(); }
+      try { me.keys = await api('DELETE', `cards/${encodeURIComponent(c.cardNo)}`); toast('Чип удалён — он больше не откроет двери'); closeSheet(); render(); }
       catch (err) { sheetError(err.message); b.disabled = false; }
     };
   });
@@ -697,7 +779,7 @@ const TIPS = ['Лицо анфас и крупно, как на паспорт',
 function faceSheet() {
   openSheet(`
     <h2>Face ID</h2>
-    <p class="lead">Домофон узнает вас и откроет дверь сам</p>
+    <p class="lead">Домофоны вашего подъезда и калитки узнают вас и откроют дверь сами</p>
     <div class="face-guide"><div class="oval" id="faceOval"><svg><use href="#i-face"/></svg></div></div>
     <ul class="tips">${TIPS.map((t) => `<li><svg><use href="#i-check"/></svg>${esc(t)}</li>`).join('')}</ul>
     <p class="form-error"></p>
@@ -711,7 +793,7 @@ function faceSheet() {
     $('[data-door]', el).onclick = async (e) => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Встаньте перед домофоном…';
       await new Promise((r) => setTimeout(r, 1500));
-      try { facePreview(await (await api('GET', 'snapshot', null, true)).blob()); }
+      try { facePreview(await (await api('GET', `doors/${mainDoor().id}/snapshot`, null, true)).blob()); }
       catch (err) { sheetError(err.message); b.disabled = false; b.textContent = 'Снять камерой домофона'; }
     };
   });
@@ -723,14 +805,14 @@ async function facePreview(file) {
   const oval = $('#faceOval');
   oval.innerHTML = '<img alt="Ваше фото">';
   setImg($('img', oval), jpeg);
-  $('#faceActions').innerHTML = `<button class="btn primary block" data-up>Загрузить в домофон</button><button class="btn plain block" data-again>Переснять</button>`;
-  $('[data-again]').onclick = () => { closeSheet(); faceSheet(); };
+  $('#faceActions').innerHTML = '<button class="btn primary block" data-up>Загрузить</button><button class="btn plain block" data-again>Переснять</button>';
+  $('[data-again]').onclick = () => { closeSheet(); setTimeout(faceSheet, 50); };
   $('[data-up]').onclick = async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'Загружаю…'; sheetError('');
     try {
-      await api('PUT', 'face', jpeg);
-      haptic([20, 40, 20]); toast('Face ID настроен', 'ok'); closeSheet(); loadMe(); setTimeout(loadHistory, 500);
-    } catch (err) { sheetError(err.message); b.disabled = false; b.textContent = 'Загрузить в домофон'; }
+      me.keys = await api('PUT', 'face', jpeg);
+      haptic([20, 40, 20]); toast('Face ID настроен — фото записывается на домофоны', 'ok'); closeSheet(); render(); setTimeout(loadHistory, 500);
+    } catch (err) { sheetError(err.message); b.disabled = false; b.textContent = 'Загрузить'; }
   };
 }
 for (const id of ['#selfieInput', '#galleryInput']) {
@@ -738,11 +820,11 @@ for (const id of ['#selfieInput', '#galleryInput']) {
 }
 $('#faceSetup').onclick = faceSheet;
 $('#faceOff').onclick = async () => {
-  if (!(await confirmSheet('Отключить Face ID?', 'Домофон перестанет узнавать ваше лицо. Чипы и код продолжат работать.', 'Отключить', true))) return;
-  try { await api('DELETE', 'face'); toast('Face ID отключён'); loadMe(); } catch (e) { toast(e.message, 'bad'); }
+  if (!(await confirmSheet('Отключить Face ID?', 'Домофоны перестанут узнавать ваше лицо. Чипы и код продолжат работать.', 'Отключить', true))) return;
+  try { me.keys = await api('DELETE', 'face'); toast('Face ID отключён'); render(); } catch (e) { toast(e.message, 'bad'); }
 };
 
-// ---------- код на домофоне ----------
+// ---------- код на панели домофона ----------
 $('#pinRow').onclick = () => openSheet(`
   <h2>Код для входа</h2>
   <p class="lead">Наберите его на домофоне, чтобы открыть дверь без ключа</p>
@@ -760,11 +842,35 @@ $('#pinRow').onclick = () => openSheet(`
     if (/^(\d)\1+$/.test(pin) || '0123456789'.includes(pin) || '9876543210'.includes(pin)) return sheetError('Слишком простой код — его легко угадать');
     if (pin !== pin2) return sheetError('Коды не совпадают');
     const b = e.currentTarget; b.disabled = true;
-    try { await api('PUT', 'pin', { pin }); haptic([20, 40, 20]); toast('Код сохранён', 'ok'); closeSheet(); loadMe(); }
+    try { me.keys = await api('PUT', 'pin', { pin }); haptic([20, 40, 20]); toast('Код сохранён — записываю на домофоны', 'ok'); closeSheet(); render(); }
     catch (err) { sheetError(err.message); b.disabled = false; }
   };
   setTimeout(() => $('[name=pin]', el).focus(), 300);
 });
+
+// ---------- пароль приложения ----------
+function passwordSheet(current = '', first = false) {
+  openSheet(`
+    <h2>${first ? 'Придумайте пароль' : 'Сменить пароль'}</h2>
+    <p class="lead">${first ? 'Вы вошли по коду из управляющей компании. Задайте свой пароль — дальше входите по телефону и паролю.' : 'Пароль для входа в приложение'}</p>
+    <div class="stack">
+      ${current ? '' : '<label class="field"><span>Текущий пароль или код</span><input name="current" type="password" autocomplete="current-password"></label>'}
+      <label class="field"><span>Новый пароль</span><input name="next" type="password" autocomplete="new-password" placeholder="минимум 6 символов"></label>
+      <p class="form-error"></p>
+      <button class="btn primary block" data-save>Сохранить</button>
+      ${first ? '<button class="btn plain block" data-skip>Позже</button>' : ''}
+    </div>`, (el) => {
+    const skip = $('[data-skip]', el);
+    if (skip) skip.onclick = closeSheet;
+    $('[data-save]', el).onclick = async (e) => {
+      const next = $('[name=next]', el).value, cur = current || $('[name=current]', el).value;
+      if (next.length < 6) return sheetError('Пароль — минимум 6 символов');
+      const b = e.currentTarget; b.disabled = true;
+      try { await api('POST', 'password', { current: cur, next }); toast('Пароль сохранён', 'ok'); closeSheet(); }
+      catch (err) { sheetError(err.message); b.disabled = false; }
+    };
+  });
+}
 
 // ---------- профиль и установка ----------
 let installPrompt = null;
@@ -773,9 +879,9 @@ window.addEventListener('appinstalled', () => { $('#installBanner').hidden = tru
 
 function installSheet() {
   const how = installPrompt ? '<button class="btn primary block" data-install>Установить</button>'
-    : isIOS ? `<ol class="steps"><li>Нажмите <b>«Поделиться»</b> внизу экрана Safari</li><li>Выберите <b>«На экран „Домой“»</b></li><li>Нажмите <b>«Добавить»</b></li></ol>`
-      : `<ol class="steps"><li>Откройте меню браузера <b>⋮</b></li><li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b></li></ol>`;
-  openSheet(`<h2>На главный экран</h2><p class="lead">Значок «Домофон» появится рядом с другими приложениями — дверь открывается в одно касание</p>
+    : isIOS ? '<ol class="steps"><li>Нажмите <b>«Поделиться»</b> внизу экрана Safari</li><li>Выберите <b>«На экран „Домой“»</b></li><li>Нажмите <b>«Добавить»</b></li></ol>'
+      : '<ol class="steps"><li>Откройте меню браузера <b>⋮</b></li><li>Выберите <b>«Установить приложение»</b> или <b>«Добавить на главный экран»</b></li></ol>';
+  openSheet(`<h2>На главный экран</h2><p class="lead">Значок Amanat появится рядом с другими приложениями — дверь открывается в одно касание</p>
     <div class="stack">${how}<button class="btn plain block" data-close>Готово</button></div>`, (el) => {
     $('[data-close]', el).onclick = closeSheet;
     const b = $('[data-install]', el);
@@ -787,33 +893,25 @@ $('#installClose').onclick = () => { $('#installBanner').hidden = true; LS.set('
 
 $('#profileBtn').onclick = () => {
   if (!me) return;
+  const r = me.resident;
   openSheet(`
-    <div class="profile-head"><div class="avatar">${esc(initials(me.name))}</div><h2>${esc(me.name || 'Житель')}</h2>
-      <p class="muted">${esc([me.entrance, me.room !== '' && `кв. ${me.room}`].filter(Boolean).join(' · '))}</p></div>
+    <div class="profile-head"><div class="avatar">${esc(initials(r.name))}</div><h2>${esc(r.name || 'Житель')}</h2>
+      <p class="muted">${esc([`Подъезд ${r.entrance}`, r.apartment && `кв. ${r.apartment}`].filter(Boolean).join(' · '))}</p></div>
     <ul class="list">
-      <li class="row"><span class="row-ic neutral"><svg><use href="#i-phone"/></svg></span><div class="grow"><b>${esc(fmtPhone(me.phone))}</b><span>Телефон для входа</span></div></li>
+      <li class="row"><span class="row-ic neutral"><svg><use href="#i-phone"/></svg></span><div class="grow"><b>${esc(fmtPhone(r.phone))}</b><span>Телефон для входа</span></div></li>
+      <li class="row tap" data-pass><span class="row-ic"><svg><use href="#i-lock"/></svg></span><div class="grow"><b>Сменить пароль</b><span>Пароль для входа в приложение</span></div><svg class="chev"><use href="#i-chevron"/></svg></li>
       ${isStandalone() ? '' : '<li class="row tap" data-install><span class="row-ic"><svg><use href="#i-share"/></svg></span><div class="grow"><b>Установить на главный экран</b><span>Открывать как приложение</span></div><svg class="chev"><use href="#i-chevron"/></svg></li>'}
-      ${NATIVE ? '<li class="row tap" data-push><span class="row-ic"><svg><use href="#i-phone"/></svg></span><div class="grow"><b>Уведомления о звонках</b><span id="pushState">Проверяю…</span></div><svg class="chev"><use href="#i-chevron"/></svg></li>' : ''}
     </ul>
-    <p class="foot-note">Забыли пароль или сменили телефон — попросите администратора прислать новое приглашение.</p>
+    <p class="foot-note">Забыли пароль или сменили телефон — попросите управляющую компанию выдать новый код входа.</p>
     <div class="stack" style="margin-top:20px">
       <button class="btn danger block" data-logout>Выйти</button>
       <button class="btn plain block danger-text" data-delete>Удалить аккаунт</button>
       <a class="btn plain block" href="${esc(API)}/privacy.html" target="_blank" rel="noopener">Политика конфиденциальности</a>
     </div>`, (el) => {
+    $('[data-pass]', el).onclick = () => { closeSheet(); setTimeout(() => passwordSheet(), 50); };
     const inst = $('[data-install]', el);
     if (inst) inst.onclick = () => { closeSheet(); setTimeout(installSheet, 50); };
-    const push = $('[data-push]', el);
-    if (push) {
-      const show = (s) => { const p = $('#pushState'); if (p) p.textContent = { granted: 'Включены', denied: 'Выключены в настройках телефона', prompt: 'Нажмите, чтобы включить' }[s] || 'Недоступны'; };
-      setupPush(false).then(show);
-      push.onclick = async () => show(await setupPush(true));
-    }
-    $('[data-logout]', el).onclick = async () => {
-      await forgetPush();
-      await api('POST', 'logout').catch(() => {});
-      logoutLocal();
-    };
+    $('[data-logout]', el).onclick = async () => { await api('POST', 'logout').catch(() => {}); logoutLocal(); };
     $('[data-delete]', el).onclick = () => { closeSheet(); setTimeout(deleteAccountSheet, 50); };
   });
 };
@@ -822,12 +920,12 @@ $('#profileBtn').onclick = () => {
 function deleteAccountSheet() {
   openSheet(`
     <h2>Удалить аккаунт?</h2>
-    <p class="lead">Удалятся ваш телефон, пароль, названия чипов, история в приложении и уведомления. Войти снова можно будет только по новому приглашению.</p>
+    <p class="lead">Удалятся вход в приложение, пароль, названия чипов и история в приложении. Войти снова можно будет только по новому коду из управляющей компании.</p>
     <ul class="list">
       <li class="row"><label class="grow" style="flex-direction:row;align-items:center;gap:12px;display:flex">
-        <input type="checkbox" data-face style="width:22px;height:22px;min-height:0;box-shadow:none"> <span style="color:var(--ink);white-space:normal">Также удалить моё лицо (Face ID) с домофона</span></label></li>
+        <input type="checkbox" data-face style="width:22px;height:22px;min-height:0;box-shadow:none"> <span style="color:var(--ink);white-space:normal">Также удалить моё лицо (Face ID) с домофонов</span></label></li>
     </ul>
-    <p class="hint" style="margin:10px 0 16px">Чипы и код на домофоне остаются: это ключи от подъезда, ими управляет администратор дома.</p>
+    <p class="hint" style="margin:10px 0 16px">Чипы и код на домофоне остаются: это ключи от подъезда, ими управляет управляющая компания.</p>
     <p class="form-error"></p>
     <div class="stack">
       <button class="btn danger block" data-del>Удалить аккаунт</button>
@@ -839,12 +937,8 @@ function deleteAccountSheet() {
       const b = e.currentTarget;
       if (!armed) { armed = true; haptic(15); b.textContent = 'Нажмите ещё раз — удалить навсегда'; return; }
       b.disabled = true;
-      try {
-        await forgetPush();
-        await api('DELETE', 'account', { face: $('[data-face]', el).checked });
-        toast('Аккаунт удалён');
-        logoutLocal();
-      } catch (err) { sheetError(err.message); b.disabled = false; }
+      try { await api('DELETE', 'account', { face: $('[data-face]', el).checked }); toast('Аккаунт удалён'); logoutLocal(); }
+      catch (err) { sheetError(err.message); b.disabled = false; }
     };
   });
 }
@@ -853,82 +947,18 @@ function deleteAccountSheet() {
 let loops = [];
 function startLoops() {
   stopLoops();
-  loops = [setInterval(camTick, 3000), setInterval(pollCall, 4000)];
-  camTick(); pollCall();
+  loops = [setInterval(camTick, 10e3), setInterval(pollCall, 5000)];
+  camTick(true); pollCall();
 }
 function stopLoops() { loops.forEach(clearInterval); loops = []; }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || $('#shell').hidden) return;
-  loadMe(); camTick(); pollCall();
+  loadMe(); camTick(); pollCall(); checkPayment();
   if (tab === 'history') loadHistory();
+  if (tab === 'bills') loadBills();
 });
 
-if (!NATIVE && 'serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-// в приложении на Android нет «поделиться файлом» из веб-вида — кнопку снимка там не показываем
-if (NATIVE && !navigator.canShare) $('#shotBtn').hidden = true;
-
-// ---------- push-уведомления о звонке (только в приложении Android/iOS) ----------
-let pushToken = LS.get('pushToken') || '';
-async function setupPush(ask) {
-  const P = plugin('PushNotifications');
-  if (!P) return 'unsupported';
-  try {
-    let st = await P.checkPermissions();
-    if (st.receive.startsWith('prompt')) {
-      if (!ask) return 'prompt';
-      st = await P.requestPermissions();
-    }
-    if (st.receive !== 'granted') return 'denied';
-    await P.register();
-    return 'granted';
-  } catch { return 'unsupported'; }
-}
-function pushSheet() {
-  if (sheetClose || callOn || viewerOn) return;
-  LS.set('pushAsked', '1');
-  openSheet(`
-    <h2>Узнавайте о звонке сразу</h2>
-    <p class="lead">Когда позвонят в домофон, придёт уведомление со звуком — даже если приложение закрыто</p>
-    <div class="stack">
-      <button class="btn primary block" data-yes>Включить уведомления</button>
-      <button class="btn plain block" data-no>Не сейчас</button>
-    </div>`, (el) => {
-    $('[data-yes]', el).onclick = async () => {
-      closeSheet();
-      const s = await setupPush(true);
-      if (s === 'denied') toast('Уведомления выключены. Их можно включить в настройках телефона.');
-    };
-    $('[data-no]', el).onclick = closeSheet;
-  });
-}
-if (NATIVE) {
-  const P = plugin('PushNotifications');
-  if (P) {
-    P.addListener('registration', (t) => {
-      pushToken = t.value; LS.set('pushToken', pushToken);
-      if (token) api('POST', 'push', { token: pushToken, platform: PLATFORM }).catch(() => {});
-    });
-    const onCallPush = (n) => { if (n?.data?.type === 'call') { ignoreRing = false; pollCall(); } };
-    P.addListener('pushNotificationReceived', onCallPush);
-    P.addListener('pushNotificationActionPerformed', (a) => onCallPush(a.notification));
-    // Android: отдельный канал для звонков — со звуком и поверх других приложений
-    if (PLATFORM === 'android') {
-      P.createChannel({ id: 'calls', name: 'Звонки в домофон', description: 'Когда звонят в домофон вашего подъезда',
-        importance: 5, visibility: 1, sound: 'default', vibration: true }).catch(() => {});
-    }
-  }
-}
-async function forgetPush() {
-  if (pushToken) await api('DELETE', 'push', { token: pushToken }).catch(() => {});
-}
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ---------- старт ----------
-const invite = /invite=([A-Za-z0-9-]+)/.exec(location.hash);
-if (invite) {
-  history.replaceState(null, '', location.pathname + '#home');
-  showAuth('activate');
-  const code = $('#activateForm').elements.code;
-  code.value = invite[1]; code.dispatchEvent(new Event('input'));
-  setTimeout(() => $('#activateForm').elements.phone.focus(), 300);
-} else if (token) enterApp();
-else showAuth('login');
+if (token) { enterApp(); checkPayment(); } else showAuth();

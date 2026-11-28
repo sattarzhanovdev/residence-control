@@ -1,15 +1,4 @@
-' Starts the intercom panel without a console window and opens it in the browser.
-' If the panel is already running, it just opens the browser.
+' Opens the intercom panel running on the server amanatresidence (via Tailscale).
+' Nothing runs on this PC: the panel works on the server around the clock.
 Set sh = CreateObject("WScript.Shell")
-Set fso = CreateObject("Scripting.FileSystemObject")
-dir = fso.GetParentFolderName(WScript.ScriptFullName)
-sh.CurrentDirectory = dir
-On Error Resume Next
-sh.Run "node """ & dir & "\server.js""", 0, False
-If Err.Number <> 0 Then
-  MsgBox "Node.js not found. Install it from https://nodejs.org and try again.", 16, "Intercom panel"
-  WScript.Quit
-End If
-On Error GoTo 0
-WScript.Sleep 1500
-sh.Run "http://localhost:8080"
+sh.Run "https://100.86.49.22:8443/"

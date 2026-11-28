@@ -21,7 +21,7 @@
 
 **1. Скопировать проект на VPS** (с вашего компьютера, из папки проекта):
 ```powershell
-scp -r server.js public deploy root@IP_VPS:/opt/domofon/
+scp -r server.js lib public deploy root@IP_VPS:/opt/domofon/
 ```
 (или `git clone` репозитория в `/opt/domofon`).
 
@@ -68,7 +68,7 @@ systemctl enable --now intercom-tunnel
 `docker compose -f /opt/domofon/deploy/vps/docker-compose.yml restart panel`.
 
 ## Обновление
-Скопировать новые `server.js` и `public/` в `/opt/domofon`, затем:
+Скопировать новые `server.js`, `lib/` и `public/` в `/opt/domofon`, затем:
 ```bash
 cd /opt/domofon/deploy/vps && sudo docker compose up -d --build
 ```

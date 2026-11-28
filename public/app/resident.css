@@ -146,6 +146,35 @@ input::placeholder { color: var(--sub); opacity: .7; }
 @keyframes pop { 0% { transform: scale(.4); } 70% { transform: scale(1.15); } }
 @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 
+/* ---------- переключатель дверей (подъезд и калитки) ---------- */
+.doors { display: flex; gap: 8px; overflow-x: auto; padding: 0 20px 14px; scrollbar-width: none; }
+.doors::-webkit-scrollbar { display: none; }
+.door-chip {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 38px; padding: 0 14px;
+  border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--sep); font-size: 15px; font-weight: 500;
+}
+.door-chip svg { width: 18px; height: 18px; color: var(--sub); }
+.door-chip.on { background: var(--ink); color: var(--bg); box-shadow: none; }
+.door-chip.on svg { color: inherit; }
+
+/* ---------- счета ---------- */
+.due {
+  display: flex; align-items: center; gap: 12px; margin: 0 20px 18px; padding: 14px 14px 14px 16px; color: var(--ink);
+  background: color-mix(in srgb, var(--orange) 14%, var(--card)); border-radius: var(--r);
+}
+.due > svg:first-child { color: var(--orange); }
+.due div { flex: 1; display: flex; flex-direction: column; font-size: 15px; }
+.due span { color: var(--sub); font-size: 13px; }
+.total-card { flex-direction: column; align-items: flex-start; gap: 2px; }
+.total-card .sum { font-size: 34px; font-weight: 700; letter-spacing: -.6px; font-variant-numeric: tabular-nums; }
+.amount { font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+.overdue { color: var(--red) !important; }
+.tabbar a { position: relative; }
+.badge {
+  position: absolute; top: 0; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--red); color: #fff; font: 600 11px/18px var(--font); font-style: normal; text-align: center;
+}
+
 /* ---------- плитки и списки ---------- */
 .install {
   display: flex; align-items: center; gap: 12px; margin: 0 20px 18px; padding: 14px 12px 14px 16px;
@@ -183,7 +212,8 @@ input::placeholder { color: var(--sub); opacity: .7; }
 .row-ic.ok { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--green); }
 .row-ic.bad { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
 .row-ic.neutral { background: var(--fill); color: var(--sub); }
-#historyList .row b, #recent .row b { white-space: normal; line-height: 1.25; }
+#historyList .row b, #recent .row b, #unpaidList .row b, #paidList .row b { white-space: normal; line-height: 1.25; }
+#unpaidList .row .grow span, #paidList .row .grow span { white-space: normal; }
 .row time { font-size: 14px; color: var(--sub); flex: none; font-variant-numeric: tabular-nums; }
 .chev { width: 16px; height: 16px; color: var(--sub); opacity: .6; }
 .empty-row { padding: 22px 16px; text-align: center; color: var(--sub); font-size: 15px; }

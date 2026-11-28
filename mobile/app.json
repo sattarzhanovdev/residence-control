@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "Amanat Residence",
+    "slug": "amanat-residence",
+    "scheme": "amanat",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#fefffc",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "kg.amanat.residence"
+    },
+    "android": {
+      "package": "kg.amanat.residence",
+      "adaptiveIcon": {
+        "backgroundColor": "#fefffc",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "Amanat Residence",
+      "themeColor": "#fefffc",
+      "backgroundColor": "#fefffc"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        { "backgroundColor": "#fefffc", "image": "./assets/splash-icon.png", "imageWidth": 160 }
+      ]
+    ],
+    "extra": {
+      "apiUrl": "https://104-248-147-179.sslip.io"
+    }
+  }
+}

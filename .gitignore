@@ -3,7 +3,10 @@
 доступ*.txt
 devices.json
 config.json
+sessions.json
 residents.json
+residence.db*
+faces/
 push.json
 *.p8
 firebase*.json

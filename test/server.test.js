@@ -27,15 +27,16 @@ before(async () => {
   // старый пароль открытым текстом — сервер должен перевести его в хэш
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ remote: false, adminPassword: 'secret123' }));
   proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
-    env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, BIND_HOST: '', GO2RTC_URL: '' },
+    env: { ...process.env, PORT: String(PORT), APP_PORT: String(PORT + 1), DATA_DIR: dataDir, BIND_HOST: '', GO2RTC_URL: '' },
     stdio: 'pipe',
   });
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 80; i++) {
     try { await fetch(BASE + '/api/auth'); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
   }
   throw new Error('сервер не запустился');
 });
-after(() => { proc.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); });
+// ждём, пока сервер закроет базу SQLite, — иначе Windows не даст удалить папку
+after(async () => { proc.kill(); await new Promise((r) => proc.once('exit', r)); fs.rmSync(dataDir, { recursive: true, force: true }); });
 
 test('пароль из config.json переведён в хэш', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'config.json'), 'utf8'));

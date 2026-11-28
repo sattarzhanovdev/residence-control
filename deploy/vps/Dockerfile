@@ -1,11 +1,13 @@
-# Панель домофонов + API приложения жителя. Зависимостей нет — только Node.js.
-FROM node:22-alpine
+# Amanat Residence: панель домофонов, реестр жителей, счета и API приложения. Зависимостей нет — только Node.js
+# (встроенная SQLite node:sqlite).
+FROM node:24-alpine
 WORKDIR /srv
 COPY server.js ./
+COPY lib ./lib
 COPY public ./public
 # файлы, скопированные с Windows, бывают доступны только root — открываем на чтение всем
 RUN chmod -R a+rX /srv
-ENV NODE_ENV=production
+ENV NODE_ENV=production NODE_NO_WARNINGS=1
 # не root: данные в /data принадлежат пользователю node (uid 1000)
 USER node
 CMD ["node", "server.js"]

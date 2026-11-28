@@ -1,6 +1,6 @@
 // Service worker приложения жителя: держит оболочку (HTML/CSS/JS/значки) в кэше, чтобы приложение
 // открывалось мгновенно и без сети. Данные (/api/) никогда не кэшируются — только живые ответы.
-const CACHE = 'resident-v2';
+const CACHE = 'resident-v3';
 const SHELL = ['./', 'resident.css', 'resident.js', 'config.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

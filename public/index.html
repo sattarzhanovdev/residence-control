@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Домофоны</title>
+  <title>Amanat Residence</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,18 +15,23 @@
   <aside class="sidebar" id="sidebar">
     <a class="brand" href="#/overview">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="7" r="2" fill="currentColor"/><path d="M9 13h6M9 16.5h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <span>Домофоны</span>
+      <span>Amanat Residence<small>Панель управления</small></span>
     </a>
 
+    <nav class="nav">
+      <a data-route="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Обзор</a>
+      <a data-route="residents"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Жители</a>
+      <a data-route="billing"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg>Счета</a>
+    </nav>
+
     <label class="switcher">
-      <span>Текущий домофон</span>
+      <span>Домофон</span>
       <select id="devSel" aria-label="Текущий домофон"></select>
     </label>
 
     <nav class="nav">
-      <a data-route="overview"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Обзор</a>
       <a data-route="video"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3z"/></svg>Видео</a>
-      <a data-route="users"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c1.8.7 3 2.4 3.5 5.2"/></svg>Жители</a>
+      <a data-route="users"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Записи на домофоне</a>
       <a data-route="events"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></svg>Журнал</a>
       <a data-route="device"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 010-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 014 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 010 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>Устройство</a>
       <div class="nav-sep">Администрирование</div>
@@ -49,7 +57,10 @@
         <button class="btn" data-for="overview" id="ovRefresh">Обновить</button>
         <button class="btn" data-for="devices" id="refreshAll">Проверить все</button>
         <button class="btn primary" data-for="devices" id="addBtn">Добавить домофон</button>
-        <button class="btn primary" data-for="users" id="addUserBtn">Добавить жителя</button>
+        <button class="btn primary" data-for="users" id="addUserBtn">Добавить запись</button>
+        <button class="btn primary" data-for="residents" id="resAddBtn">Добавить жителя</button>
+        <button class="btn" data-for="billing" id="payListBtn">Платежи</button>
+        <button class="btn primary" data-for="billing" id="invAddBtn">Выставить счёт</button>
         <button class="btn primary" data-for="video" data-open-current="1">Открыть дверь</button>
       </div>
     </header>
@@ -82,7 +93,7 @@
       </div>
       <div class="ov-grid">
         <section class="panel span2">
-          <div class="panel-head"><h3>Камеры</h3><span class="muted">обновляются каждые 10 с</span></div>
+          <div class="panel-head"><h3>Камеры</h3><span class="muted">нажмите на камеру, чтобы увидеть снимок</span></div>
           <div class="cams" id="cams"></div>
         </section>
         <section class="panel">
@@ -96,12 +107,54 @@
       </div>
     </section>
 
+    <!-- жители (общий реестр) -->
+    <section class="page" id="page-residents" hidden>
+      <p class="lead">Житель автоматически записывается на домофоны своего подъезда и на все калитки.</p>
+      <div class="toolbar wrap">
+        <input id="resSearch" type="search" placeholder="Имя, телефон, квартира">
+        <select id="resEntrance" class="compact"><option value="">Все подъезды</option></select>
+        <span id="resInfo" class="muted"></span>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Житель</th><th>Подъезд</th><th>Кв.</th><th>Телефон</th><th>Ключи</th><th>Приложение</th><th>Домофоны</th></tr></thead>
+          <tbody id="resBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- счета -->
+    <section class="page" id="page-billing" hidden>
+      <div class="kpis three">
+        <div class="kpi"><span class="kpi-label">К оплате</span><span class="kpi-value" id="bUnpaid">—</span><span class="kpi-note" id="bUnpaidNote"></span></div>
+        <div class="kpi"><span class="kpi-label">Просрочено</span><span class="kpi-value" id="bOverdue">—</span><span class="kpi-note">счетов</span></div>
+        <div class="kpi"><span class="kpi-label">Оплачено в этом месяце</span><span class="kpi-value" id="bPaid">—</span><span class="kpi-note">сом</span></div>
+      </div>
+      <div class="toolbar wrap">
+        <input id="invSearch" type="search" placeholder="Житель, назначение, номер счёта">
+        <select id="invStatus" class="compact">
+          <option value="">Все счета</option><option value="unpaid" selected>К оплате</option><option value="paid">Оплаченные</option><option value="cancelled">Отменённые</option>
+        </select>
+        <select id="invEntrance" class="compact"><option value="">Все подъезды</option></select>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Счёт</th><th>Житель</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th></th></tr></thead>
+          <tbody id="invBody"></tbody>
+        </table>
+      </div>
+    </section>
+
     <!-- видео -->
     <section class="page" id="page-video" hidden>
       <div class="video-wrap" id="videoWrap">
         <video id="video" playsinline autoplay muted></video>
         <img id="snap" alt="Снимок с камеры домофона" hidden>
         <div class="video-msg" id="videoMsg">Подключение…</div>
+        <div class="video-idle" id="videoIdle" hidden>
+          <button class="btn primary big" id="playBtn">▶ Включить видео</button>
+          <span id="idleNote">Видео включается по кнопке и выключается само через 5 минут</span>
+        </div>
         <span class="live-badge" id="liveBadge" hidden>LIVE</span>
       </div>
       <div class="video-controls">
@@ -194,7 +247,7 @@
       </div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th></th><th>Название</th><th>Адрес</th><th>Модель</th><th>Дверь</th><th></th></tr></thead>
+          <thead><tr><th></th><th>Название</th><th>Адрес</th><th>Модель</th><th>Кому открывает</th><th></th></tr></thead>
           <tbody id="grid"></tbody>
         </table>
       </div>
@@ -231,6 +284,12 @@
   <form id="form" method="dialog">
     <h2 id="formTitle">Новый домофон</h2>
     <label>Название<input name="name" placeholder="Подъезд 1, калитка…" maxlength="80"></label>
+    <div class="row">
+      <label class="grow">Где стоит
+        <select name="kind" id="kindSel"><option value="entrance">Подъезд</option><option value="gate">Калитка (для всех жителей)</option></select>
+      </label>
+      <label class="w-port" id="entranceRow">Подъезд №<input name="entrance" type="number" min="1" max="99"></label>
+    </div>
     <div class="row">
       <label class="grow">IP-адрес<input name="ip" required placeholder="192.168.1.64"></label>
       <label class="w-port">Порт<input name="port" type="number" min="1" max="65535" placeholder="80"></label>
@@ -294,24 +353,157 @@
         </div>
         <p class="hint">Фото анфас, лицо крупно, хорошее освещение. Для снимка с камеры человек должен стоять перед домофоном.</p>
       </fieldset>
+    </div>
+  </form>
+</dialog>
+
+<!-- житель (реестр) -->
+<dialog id="resDlg" class="wide">
+  <form id="resForm">
+    <p class="eyebrow" id="resEyebrow">Новый житель</p>
+    <h2 id="resTitle">Новый житель</h2>
+    <label>Имя и фамилия<input name="name" required maxlength="32" placeholder="Асанова Айгерим"></label>
+    <div class="row">
+      <label class="grow">Подъезд<select name="entrance" id="resEntranceSel" required></select></label>
+      <label class="grow">Квартира<input name="apartment" inputmode="numeric" maxlength="4"></label>
+      <label class="grow">Этаж<input name="floor" type="number" min="0" max="999"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Телефон — логин в приложении<input name="phone" type="tel" placeholder="+996 700 123 456"></label>
+      <label class="grow">PIN на домофоне<input name="pin" inputmode="numeric" pattern="\d{4,8}" maxlength="8" placeholder="4–8 цифр" autocomplete="off"></label>
+    </div>
+    <div class="row">
+      <label class="grow">Доступ с<input name="valid_from" type="date"></label>
+      <label class="grow">Доступ по<input name="valid_to" type="date"></label>
+    </div>
+    <label class="check" id="resClearPinRow" hidden><input type="checkbox" name="clearPin"> Убрать PIN-код</label>
+    <label class="check"><input type="checkbox" name="active" checked> Доступ разрешён</label>
+    <p class="hint" id="resWhere"></p>
+    <p class="form-error" id="resError"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn danger" id="resDelete" hidden>Удалить</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn ghost" data-close-dlg>Закрыть</button>
+      <button type="submit" class="btn primary" id="resSave">Сохранить</button>
+    </div>
+
+    <div id="resExtra" hidden>
       <fieldset class="block">
-        <legend>Мобильное приложение</legend>
-        <p id="appState" class="muted">Загрузка…</p>
-        <div class="invite" id="appInviteBox" hidden>
-          <div class="invite-code" id="appCode"></div>
-          <div class="invite-link" id="appLink"></div>
-          <div class="btn-row">
-            <button type="button" class="btn primary" id="appShare">Отправить жителю</button>
-            <button type="button" class="btn" id="appCopy">Скопировать</button>
-          </div>
-          <p class="hint">Житель открывает ссылку на телефоне, вводит свой номер и придумывает пароль. Код действует 7 дней.</p>
+        <legend>Приложение Amanat Residence</legend>
+        <p class="muted" id="resAppState"></p>
+        <div class="btn-row"><button type="button" class="btn" id="resCode">Выдать код входа</button></div>
+      </fieldset>
+      <fieldset class="block">
+        <legend>QR-пропуск</legend>
+        <p class="muted">Каждый домофон жителя выпустит свой QR-код. Покажите код камере домофона с расстояния 15–25 см.</p>
+        <div class="row">
+          <label class="grow">Действует
+            <select id="qrValid"><option value="60">1 час</option><option value="1440">1 сутки</option><option value="10080">7 дней</option><option value="43200">30 дней</option></select>
+          </label>
+          <label class="grow">Проходов
+            <select id="qrTimes"><option value="10">10</option><option value="100">100</option><option value="1000">1000</option></select>
+          </label>
         </div>
-        <div class="btn-row">
-          <button type="button" class="btn" id="appInvite">Пригласить в приложение</button>
-          <button type="button" class="btn danger" id="appRevoke" hidden>Отключить доступ</button>
+        <div class="btn-row"><button type="button" class="btn" id="resQr">Выпустить QR</button></div>
+      </fieldset>
+      <fieldset class="block">
+        <legend>Карты</legend>
+        <ul class="chips" id="resCards"></ul>
+        <div class="row">
+          <input id="resCardInput" placeholder="Номер карты" maxlength="32" class="grow">
+          <button type="button" class="btn" id="resCardAdd">Добавить</button>
         </div>
       </fieldset>
+      <fieldset class="block">
+        <legend>Лицо</legend>
+        <div class="face-row">
+          <img id="resFaceImg" alt="" hidden>
+          <div>
+            <p id="resFaceState" class="muted"></p>
+            <div class="btn-row">
+              <label class="btn file-btn">Загрузить фото<input type="file" accept="image/*" id="resFaceFile" hidden></label>
+              <button type="button" class="btn danger" id="resFaceDel">Удалить</button>
+            </div>
+          </div>
+        </div>
+      </fieldset>
+      <fieldset class="block">
+        <legend>Запись на домофоны</legend>
+        <ul class="sync-list" id="resSync"></ul>
+        <div class="btn-row"><button type="button" class="btn" id="resResync">Записать заново</button></div>
+      </fieldset>
     </div>
+  </form>
+</dialog>
+
+<!-- QR-пропуск -->
+<dialog id="qrDlg">
+  <form method="dialog" class="qr-form">
+    <p class="eyebrow" id="qrEyebrow">QR-пропуск</p>
+    <h2 id="qrDoor">—</h2>
+    <div class="qr-box" id="qrBox"></div>
+    <p class="muted" id="qrNote"></p>
+    <div class="dlg-actions spread">
+      <button type="button" class="btn" id="qrPrev">‹</button>
+      <span class="muted" id="qrPos"></span>
+      <button type="button" class="btn" id="qrNext">›</button>
+    </div>
+    <div class="dlg-actions"><button class="btn primary">Закрыть</button></div>
+  </form>
+</dialog>
+
+<!-- код входа -->
+<dialog id="codeDlg">
+  <form method="dialog">
+    <p class="eyebrow">Код входа в приложение</p>
+    <h2 class="code" id="codeValue">——————</h2>
+    <p class="muted" id="codeNote"></p>
+    <p class="hint">Код показывается один раз. Житель входит в приложение Amanat Residence по номеру телефона и этому коду, потом может задать свой пароль. Новый код отменяет старый.</p>
+    <div class="dlg-actions"><button class="btn primary">Готово</button></div>
+  </form>
+</dialog>
+
+<!-- счёт -->
+<dialog id="invDlg">
+  <form id="invForm">
+    <p class="eyebrow">Новый счёт</p>
+    <h2>Выставить счёт</h2>
+    <label>Кому
+      <select name="target" id="invTarget">
+        <option value="all">Всем жителям</option>
+        <option value="entrance">Жителям подъезда…</option>
+        <option value="resident">Одному жителю…</option>
+      </select>
+    </label>
+    <label id="invEntranceRow" hidden>Подъезд<select name="entrance" id="invEntranceSel"></select></label>
+    <label id="invResidentRow" hidden>Житель<select name="residentId" id="invResidentSel"></select></label>
+    <label>Назначение<input name="title" required maxlength="120" placeholder="Обслуживание домофона"></label>
+    <div class="row">
+      <label class="grow">Сумма, сом<input name="amount" required inputmode="decimal" placeholder="350"></label>
+      <label class="grow">Период<input name="period" type="month"></label>
+      <label class="grow">Оплатить до<input name="dueDate" type="date"></label>
+    </div>
+    <p class="hint" id="invCount"></p>
+    <p class="form-error" id="invError"></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn ghost" data-close-dlg>Отмена</button>
+      <button type="submit" class="btn primary" id="invSave">Выставить</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- платежи -->
+<dialog id="payDlg" class="wide">
+  <form method="dialog">
+    <p class="eyebrow">Последние 200</p>
+    <h2>Платежи</h2>
+    <div class="table-wrap flat">
+      <table class="table">
+        <thead><tr><th>Дата</th><th>Житель</th><th>Счёт</th><th>Сумма</th><th>Способ</th><th>Статус</th></tr></thead>
+        <tbody id="payBody"></tbody>
+      </table>
+    </div>
+    <div class="dlg-actions"><button class="btn">Закрыть</button></div>
   </form>
 </dialog>
 
@@ -326,6 +518,8 @@
 </dialog>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
+<script src="residents.js"></script>
 </body>
 </html>
