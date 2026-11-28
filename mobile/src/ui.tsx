@@ -19,7 +19,8 @@ export function Screen({ children, onRefresh, refreshing = false, top = true }: 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.parchment }}
-      contentContainerStyle={{ paddingTop: top ? insets.top + 12 : 16, paddingBottom: 32, paddingHorizontal: 16 }}
+      // экраны без нижней панели (top=false) — с отступом под полоску жестов iPhone
+      contentContainerStyle={{ paddingTop: top ? insets.top + 12 : 16, paddingBottom: 32 + (top ? 0 : insets.bottom), paddingHorizontal: 16 }}
       refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ash} /> : undefined}
       keyboardShouldPersistTaps="handled"
     >

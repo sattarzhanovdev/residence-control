@@ -48,7 +48,7 @@
   <!-- ===== рабочая область ===== -->
   <div class="content">
     <header class="topbar">
-      <button class="btn icon menu-btn" id="menuBtn" aria-label="Меню">☰</button>
+      <button class="btn icon menu-btn" id="menuBtn" aria-label="Меню"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="page-title">
         <h1 id="pageTitle">Обзор</h1>
         <p id="pageSub"></p>
@@ -66,7 +66,7 @@
     </header>
 
     <div class="call-banner" id="callBanner" hidden>
-      <span class="ring">🔔</span>
+      <span class="ring"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <div><b id="callTitle">Звонят в домофон</b><div class="muted" id="callDev"></div></div>
       <span class="spacer"></span>
       <button class="btn primary" id="callOpen">Открыть дверь</button>
@@ -164,8 +164,8 @@
         <button class="btn" id="soundBtn">Звук выкл.</button>
         <button class="btn" id="talkBtn">Говорить</button>
         <button class="btn" id="modeBtn">Режим: видео</button>
-        <button class="btn icon" id="shotBtn" title="Сохранить снимок">📷</button>
-        <button class="btn icon" id="fsBtn" title="Во весь экран">⛶</button>
+        <button class="btn icon" id="shotBtn" title="Сохранить снимок" aria-label="Сохранить снимок"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 015.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0120 8.5V18a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="btn icon" id="fsBtn" title="Во весь экран" aria-label="Во весь экран"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <p class="hint" id="talkHint" hidden></p>
     </section>

@@ -31,8 +31,9 @@ function stop() {
 function ui() {
   $('#talk').classList.toggle('on', talking);
   $('#talk .lbl').textContent = talking ? 'Выключить' : 'Говорить';
+  $('#talk use').setAttribute('href', talking ? '#i-mic-off' : '#i-mic');
   $('#sound').classList.toggle('on', !video.muted);
-  $('#sound .round').textContent = video.muted ? '🔇' : '🔊';
+  $('#sound use').setAttribute('href', video.muted ? '#i-mute' : '#i-sound');
 }
 async function start() {
   stop();
@@ -105,8 +106,8 @@ $('#open').onclick = async (e) => {
     const r = await api('POST', `doors/${doorId}/open`);
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || 'Дверь не открылась');
-    b.classList.add('done'); msg('Дверь открыта'); post({ type: 'opened' });
-    setTimeout(() => b.classList.remove('done'), 2500);
+    b.classList.add('done'); $('#open use').setAttribute('href', '#i-check'); msg('Дверь открыта'); post({ type: 'opened' });
+    setTimeout(() => { b.classList.remove('done'); $('#open use').setAttribute('href', '#i-unlock'); }, 2500);
   } catch (err) { msg(err.message); }
   b.disabled = false;
 };

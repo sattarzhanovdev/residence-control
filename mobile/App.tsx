@@ -9,7 +9,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStack, Tabs } from './src/nav';
 import BillsScreen from './src/screens/BillsScreen';
 import DoorScreen from './src/screens/DoorScreen';
@@ -45,14 +45,18 @@ const TAB_ICONS: Record<keyof Tabs, [keyof typeof Ionicons.glyphMap, keyof typeo
 
 function TabsScreen() {
   const { due } = useApp();
+  // высота панели — с учётом полоски жестов iPhone и системной панели Android, иначе панель уезжает под неё
+  const insets = useSafeAreaInsets();
+  const bottom = Math.max(insets.bottom, 8);
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.dusk,
         tabBarInactiveTintColor: colors.ash,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.mist, height: 64, paddingTop: 6 },
-        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: 11, marginBottom: 6 },
+        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.mist, height: 56 + bottom, paddingTop: 6, paddingBottom: bottom },
+        tabBarItemStyle: { paddingVertical: 2 },
+        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: 11, marginTop: 2 },
         tabBarIcon: ({ focused, color }) => <Ionicons name={TAB_ICONS[route.name][focused ? 0 : 1]} size={24} color={color} />,
       })}
     >

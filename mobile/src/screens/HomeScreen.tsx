@@ -72,9 +72,12 @@ export default function HomeScreen() {
       {/* быстрые действия */}
       <View style={{ flexDirection: 'row', marginTop: 18, marginBottom: 4 }}>
         <Action icon="key-outline" title="Двери" onPress={() => nav.navigate('Doors')} />
-        <Action icon="videocam-outline" title="Камеры" onPress={() => doors[0] && nav.navigate('Door', { door: doors[0] })} />
+        <Action icon="videocam-outline" title="Видео" onPress={() => {
+          const d = doors.find((x) => x.kind === 'entrance') || doors[0];
+          if (d) nav.navigate('Live', { door: d });
+        }} />
+        <Action icon="scan-outline" title="Ключи" onPress={() => nav.navigate('Keys')} />
         <Action icon="wallet-outline" title="Счета" onPress={() => nav.navigate('Bills')} badge={due.count || undefined} />
-        <Action icon="time-outline" title="История" onPress={() => nav.navigate('History')} />
       </View>
 
       <ErrorText>{error}</ErrorText>
