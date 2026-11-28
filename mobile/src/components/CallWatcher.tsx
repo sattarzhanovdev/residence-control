@@ -15,12 +15,12 @@ import { useApp } from '../state';
 import { colors, fonts } from '../theme';
 import { Icon, IconName } from '../ui';
 
-type Ring = { id: string; name: string };
+type Ring = { id: string; name: string; callId: string };
 
 export default function CallWatcher() {
   const nav = useNavigation<NativeStackNavigationProp<RootStack>>();
   const insets = useSafeAreaInsets();
-  const { resident, doors } = useApp();
+  const { resident } = useApp();
   const [ring, setRing] = useState<Ring | null>(null);
   const [shot, setShot] = useState<string | null>(null);
   const [opened, setOpened] = useState(false);
@@ -31,7 +31,7 @@ export default function CallWatcher() {
     try {
       const s = await api.call();
       if (!s.ringing) { ignore.current = null; setRing(null); return; }
-      if (ignore.current === s.ringing.id) return;
+      if (ignore.current === s.ringing.callId) return;
       setRing((cur) => cur || s.ringing);
     } catch {}
   }, [resident]);
@@ -54,28 +54,30 @@ export default function CallWatcher() {
     return () => Vibration.cancel();
   }, [ring]);
 
-  const close = (later = false) => { if (later && ring) ignore.current = ring.id; Vibration.cancel(); setRing(null); };
-  const door = ring && doors.find((d) => d.id === ring.id);
+  const close = (later = false) => { if (later && ring) ignore.current = ring.callId; Vibration.cancel(); setRing(null); };
 
+  // открыть, не разговаривая: звонок завершится у всех в квартире
   async function open() {
     if (!ring) return;
     try {
       await api.open(ring.id);
       setOpened(true); Vibration.cancel();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      ignore.current = ring.id;
+      ignore.current = ring.callId;
+      api.hangupCall(ring.callId, true).catch(() => {});
       setTimeout(() => setRing(null), 1800);
     } catch {}
   }
+  // ответить: страница разговора соединится с домофоном через наш SIP-сервер
   function answer() {
-    if (!ring || !door) return;
-    api.callSignal(ring.id, 'answer').catch(() => {});
+    if (!ring) return;
+    const r = ring;
     close(true);
-    nav.navigate('Live', { door, talk: true });
+    nav.navigate('Call', { callId: r.callId, doorName: r.name });
   }
   function hangUp() {
     if (!ring) return;
-    api.callSignal(ring.id, 'hangUp').catch(() => {});
+    api.hangupCall(ring.callId).catch(() => {});
     close(true);
   }
 

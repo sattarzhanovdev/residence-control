@@ -21,6 +21,7 @@ import KeysScreen from './src/screens/KeysScreen';
 import LiveScreen from './src/screens/LiveScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import CallWatcher from './src/components/CallWatcher';
+import CallScreen from './src/screens/CallScreen';
 import PasswordScreen from './src/screens/PasswordScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
 import { AppProvider, useApp } from './src/state';
@@ -92,6 +93,10 @@ function Root() {
       <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'История' }} />
       <Stack.Screen name="Password" component={PasswordScreen} options={{ title: 'Сменить пароль' }} />
       <Stack.Screen name="Keys" component={KeysScreen} options={{ title: 'Ключи' }} />
+      <Stack.Screen name="Call" component={CallScreen} options={({ route }) => ({
+        title: route.params.doorName, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff', gestureEnabled: false,
+        headerTitleStyle: { fontFamily: fonts.sansSemi, fontSize: 17, color: '#fff' }, contentStyle: { backgroundColor: '#000' },
+      })} />
       <Stack.Screen name="Live" component={LiveScreen} options={({ route }) => ({
         title: route.params.door.name, headerStyle: { backgroundColor: '#000' }, headerTintColor: '#fff',
         headerTitleStyle: { fontFamily: fonts.sansSemi, fontSize: 17, color: '#fff' }, contentStyle: { backgroundColor: '#000' },

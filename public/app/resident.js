@@ -541,17 +541,22 @@ $('#callOpen').onclick = async (e) => {
   b.disabled = true;
   const ok = await doOpen(doors.find((d) => d.id === callDoor.id) || callDoor);
   b.disabled = false;
-  if (ok) { b.classList.add('done'); b.lastChild.textContent = 'Дверь открыта'; ignoreRing = true; setTimeout(hideCall, 2000); }
+  if (ok) {
+    b.classList.add('done'); b.lastChild.textContent = 'Дверь открыта'; ignoreRing = true;
+    // открыли, не разговаривая — звонок завершится у всех в квартире
+    api('POST', `calls/${callDoor.callId}/hangup`, { opened: true }).catch(() => {});
+    setTimeout(hideCall, 2000);
+  }
 };
-$('#callAnswer').onclick = async () => {
-  const id = callDoor?.id;
-  api('POST', `doors/${id}/call`, { cmd: 'answer' }).catch(() => {});
+// ответить: страница разговора соединится с домофоном через наш SIP-сервер (звонок адресный, в квартиру)
+$('#callAnswer').onclick = () => {
+  const c = callDoor;
   ignoreRing = true; hideCall();
-  openViewer({ talk: true, doorId: id });
+  if (c?.callId) location.href = `${API}/app/call.html#call=${encodeURIComponent(c.callId)}&token=${token}`;
 };
 $('#callHangup').onclick = async () => {
   ignoreRing = true; hideCall();
-  try { await api('POST', `doors/${callDoor?.id}/call`, { cmd: 'hangUp' }); toast('Звонок сброшен'); } catch (e) { toast(e.message, 'bad'); }
+  try { await api('POST', `calls/${callDoor?.callId}/hangup`); toast('Звонок отклонён'); } catch (e) { toast(e.message, 'bad'); }
 };
 $('#callLater').onclick = () => { ignoreRing = true; hideCall(); };
 

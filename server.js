@@ -91,6 +91,8 @@ function saveDevices(list) {
   syncVideo().catch((e) => console.log('go2rtc:', e.message));
   // состав домофонов или их роли поменялись — пересчитать, где должны быть жители
   if (typeof residents !== 'undefined') residents.replanAll();
+  // и SIP-учётки домофонов (звонки) — сразу, а не через 30 секунд
+  if (typeof sip !== 'undefined') sip.syncConfig().catch(() => {});
 }
 const publicView = (d) => {
   const role = roleOf(d);
@@ -872,16 +874,15 @@ const providers = {
   mbank: require('./lib/payments/mbank')({ publicUrl }),
 };
 const billing = require('./lib/billing')({ q, providers });
-// звонок в домофон: статус из общего кэша на 5 с — сколько бы жителей ни ждали, домофон получает один запрос
-const callOf = (dev) => cached(`${dev.id}:call`, 5000, () => callStatus(dev));
-const push = require('./lib/push')({ dataDir: DATA_DIR, q, residents, loadDevices, callOf });
+const push = require('./lib/push')({ dataDir: DATA_DIR, q, residents, loadDevices });
+// звонки с домофонов в приложение — через наш SIP-сервер (Asterisk), адресно в квартиру
+const sip = require('./lib/sip')({ dataDir: DATA_DIR, q, residents, loadDevices, push });
+sip.start();
 const routes = require('./lib/api')({
-  q, residents, billing, providers, doorControl, loadDevices, readBody, readJson, send, clientIp, push,
+  q, residents, billing, providers, doorControl, loadDevices, readBody, readJson, send, clientIp, push, sip,
   // снимок для приложения — тот же бережный кэш: не чаще раза в минуту на домофон
   snapshot: (dev) => snapshotOf(dev).then((r) => (r.status === 200 ? r.body : null)).catch(() => null),
   webrtc: webrtcAnswer,
-  callOf,
-  callSignal: (dev, cmd) => { cache.delete(`${dev.id}:call`); return callSignal(dev, cmd); },
   captureCard,
   // проходы жителя за 30 дней с домофона — не чаще раза в минуту на пару «домофон — житель»
   passes: (dev, emp) => {

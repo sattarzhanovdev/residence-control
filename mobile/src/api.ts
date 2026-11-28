@@ -69,7 +69,8 @@ export type Keys = {
   sync: { total: number; ok: number; pending: number; error: number; conflict: number };
 };
 export type Features = { video: boolean; push: boolean; maxCards: number };
-export type CallState = { ringing: { id: string; name: string } | null; onCall: { id: string; name: string } | null };
+// звонок в квартиру (адресный, через наш SIP-сервер): id — домофон, callId — сам звонок
+export type CallState = { ringing: { id: string; name: string; callId: string } | null; onCall: { id: string; name: string; callId: string } | null };
 
 export const api = {
   config: () => request<{ name: string; providers: { id: string; title: string }[]; features?: Features }>('GET', '/api/app/config'),
@@ -79,7 +80,13 @@ export const api = {
 
   // звонок в домофон своего подъезда
   call: () => request<CallState>('GET', '/api/app/call'),
-  callSignal: (doorId: string, cmd: 'answer' | 'hangUp') => request<{ ok: true }>('POST', `/api/app/doors/${doorId}/call`, { cmd }),
+  // отклонить звонок; opened — житель открыл дверь, не разговаривая (звонок завершится у всех в квартире)
+  hangupCall: (callId: string, opened = false) => request<{ ok: true }>('POST', `/api/app/calls/${callId}/hangup`, { opened }),
+  // страница разговора (WebView): SIP-соединение с домофоном через наш сервер
+  async callUrl(callId: string): Promise<string> {
+    const token = await tokenStore.get();
+    return `${API_URL}/app/call.html#call=${encodeURIComponent(callId)}&token=${token}`;
+  },
 
   // ключи: чипы, Face ID, код на панели домофона
   addCard: (cardNo: string, label: string) => request<Keys>('POST', '/api/app/cards', { cardNo, label }),

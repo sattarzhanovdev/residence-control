@@ -41,6 +41,7 @@ svg { width: 24px; height: 24px; display: block; }
 .round.big { width: 68px; height: 68px; }
 .round.big svg { width: 28px; height: 28px; }
 .round.accent { background: #fff; color: #1f1f29; }
+.round.danger { background: #e5484d; color: #fff; }
 .ctl:active .round { transform: scale(.93); }
 .ctl.on .round { background: #fff; color: #1f1f29; }
 .ctl.done .round { background: #2f9e5b; color: #fff; }

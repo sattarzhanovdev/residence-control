@@ -35,7 +35,7 @@ before(async () => {
   fs.writeFileSync(path.join(dataDir, 'config.json'), JSON.stringify({ adminPassword: 'admin-pass' }));
   proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env: { ...process.env, PORT: String(PORT), APP_PORT: String(APP_PORT), DATA_DIR: dataDir, BIND_HOST: '', GO2RTC_URL: '',
-      TRUST_PROXY: '1', PUBLIC_URL: 'https://app.example.kg/' }, stdio: 'pipe',
+      TRUST_PROXY: '1', PUBLIC_URL: 'https://app.example.kg/', SIP_CONF_DIR: path.join(dataDir, 'sip'), AMI_PORT: '1', ARI_URL: 'http://127.0.0.1:1' }, stdio: 'pipe',
   });
   for (let i = 0; i < 80; i++) {
     try { await fetch(APP + '/health'); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
@@ -74,7 +74,7 @@ test('житель видит только двери своего подъез�
   // своя дверь: домофон недоступен — понятная ошибка, а не падение
   assert.strictEqual((await R(tIvan, 'POST', `/api/app/doors/${dev1.id}/open`)).status, 502);
   const call = (await R(tIvan, 'GET', '/api/app/call')).json;
-  assert.deepStrictEqual(call, { ringing: null, onCall: null });
+  assert.deepStrictEqual(call, { call: null, ringing: null, onCall: null }); // без SIP-сервера звонков нет (неадресные убраны)
 });
 
 test('ключи: чипы с названиями, только свои; код и фото проверяются', async () => {
@@ -106,12 +106,28 @@ test('история: действия в приложении и неудачн
 
 test('push-токены и настройки приложения', async () => {
   const cfg = (await req(APP, 'GET', '/api/app/config')).json;
-  assert.deepStrictEqual(Object.keys(cfg.features).sort(), ['maxCards', 'push', 'video']);
+  assert.deepStrictEqual(Object.keys(cfg.features).sort(), ['calls', 'maxCards', 'push', 'video']);
   assert.strictEqual((await R(tIvan, 'POST', '/api/app/push', { token: 'short' })).status, 400);
   assert.strictEqual((await R(tIvan, 'POST', '/api/app/push', { token: 'a'.repeat(64), platform: 'ios' })).status, 200);
   // токен переезжает к тому, кто вошёл на этом телефоне последним
   assert.strictEqual((await R(tPetr, 'POST', '/api/app/push', { token: 'a'.repeat(64), platform: 'ios' })).status, 200);
   assert.strictEqual((await R(tPetr, 'DELETE', '/api/app/push', { token: 'a'.repeat(64) })).status, 200);
+});
+
+test('звонки через SIP: учётки домофонов и жителей с приложением, чужой звонок не принять', async () => {
+  // панель пишет учётки раз в 30 с и при ответе — ждём первую запись
+  const dir = path.join(dataDir, 'sip');
+  for (let i = 0; i < 50 && !(fs.existsSync(path.join(dir, 'pjsip_doors.conf')) && fs.readFileSync(path.join(dir, 'pjsip_doors.conf'), 'utf8').includes('[gate1]')); i++) await new Promise((r) => setTimeout(r, 100));
+  const doors = fs.readFileSync(path.join(dir, 'pjsip_doors.conf'), 'utf8');
+  for (const u of ['door1', 'door2', 'gate1']) assert.ok(doors.includes(`[${u}]`), `нет учётки ${u}`);
+  assert.match(doors, /context=from-door/);
+  const res = fs.readFileSync(path.join(dir, 'pjsip_residents.conf'), 'utf8');
+  assert.ok(res.includes(`[res${ivan.id}]`), 'нет учётки жителя с приложением');
+  assert.match(res, /webrtc=yes/);
+  const cfg = (await req(APP, 'GET', '/api/app/config')).json;
+  assert.strictEqual(cfg.features.calls, true);
+  const fake = '00000000-0000-4000-8000-000000000000';
+  assert.strictEqual((await R(tIvan, 'POST', `/api/app/calls/${fake}/answer`)).status, 404);
 });
 
 test('порт приложения: нет админки, есть /app, политика и CORS для приложения', async () => {

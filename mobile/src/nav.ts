@@ -9,6 +9,7 @@ export type RootStack = {
   History: undefined;
   Password: undefined;
   Live: { door: Door; talk?: boolean };
+  Call: { callId: string; doorName: string };
   Keys: undefined;
 };
 export type Tabs = { Home: undefined; Doors: undefined; Bills: undefined; Profile: undefined };

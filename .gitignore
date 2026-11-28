@@ -18,6 +18,7 @@ go2rtc*.yaml
 tls/
 data/
 deploy/vps/video/
+deploy/vps/asterisk-generated/
 deploy/vps/.env
 *.pem
 

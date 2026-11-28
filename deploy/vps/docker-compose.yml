@@ -1,8 +1,10 @@
-# VPS для приложения жителей. Всё в сети хоста (network_mode: host):
-#   Caddy  — :80/:443, HTTPS для домена, наружу отдаёт ТОЛЬКО приложение жителя (/app, /api/r, /privacy.html);
-#   panel  — 127.0.0.1:3000, панель и API (админка — только через Tailscale, см. install.sh);
-#   go2rtc — API 127.0.0.1:1984, видео WebRTC для телефонов на :8555 (TCP/UDP).
-# До домофонов VPS достаёт через Tailscale: мини-ПК в ЖК объявляет сеть домофонов (subnet router).
+# VPS Amanat Residence. Всё в сети хоста (network_mode: host):
+#   caddy    — :80/:443, HTTPS для домена; наружу — приложение жителей (порт 8090) и SIP по WebSocket (/sip);
+#   panel    — 127.0.0.1:3000 админ-панель (только Tailscale), 127.0.0.1:8090 приложение жителей;
+#   go2rtc   — API 127.0.0.1:1984, видео WebRTC для телефонов на :8555;
+#   asterisk — SIP для домофонов :5060/udp (файрвол: только адрес ЖК), голос и видео звонков :10000-10200/udp,
+#              ARI/WebSocket — 127.0.0.1:8088, AMI — 127.0.0.1:5038.
+# До домофонов VPS достаёт через туннель на мини-ПК (служба intercom-tunnel, см. README).
 name: domofon
 
 services:
@@ -23,9 +25,13 @@ services:
       GO2RTC_WEBRTC: "stun:8555"      # go2rtc сам узнает публичный IP VPS
       TRUST_PROXY: "1"
       PUBLIC_URL: "https://${DOMAIN}"
+      SIP_CONF_DIR: /asterisk         # учётки SIP домофонов и жителей (общая папка с Asterisk)
+      SIP_PUBLIC_IP: "${PUBLIC_IP}"
+      SIP_WS_PATH: /sip
     volumes:
-      - ./data:/data                  # devices.json, config.json, residents.json, push.json, ключи push
+      - ./data:/data                  # devices.json, config.json, residence.db, sip.json, push.json, ключи push
       - ./video:/video                # go2rtc.yaml (в нём пароли домофонов)
+      - ./asterisk-generated:/asterisk
 
   go2rtc:
     image: alexxit/go2rtc:1.9.9
@@ -33,6 +39,14 @@ services:
     restart: unless-stopped
     volumes:
       - ./video:/config               # тот же go2rtc.yaml, который пишет панель
+
+  asterisk:
+    build: ./asterisk
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [panel]
+    volumes:
+      - ./asterisk-generated:/etc/asterisk/generated:ro
 
   caddy:
     image: caddy:2
