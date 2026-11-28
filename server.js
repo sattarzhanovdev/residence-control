@@ -109,13 +109,26 @@ function localRequest(url, method, body, headers = {}) {
 // ---------- ISAPI с Digest-авторизацией ----------
 const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
 
-function rawRequest(dev, method, uri, body, headers, timeout) {
+// Одно постоянное соединение на домофон: не открываем новое TCP-подключение на каждый запрос
+const agents = new Map();
+function agentFor(dev) {
+  const key = `${dev.protocol}://${dev.ip}:${dev.port}`;
+  if (!agents.has(key)) {
+    const Agent = dev.protocol === 'https' ? https.Agent : http.Agent;
+    agents.set(key, new Agent({ keepAlive: true, keepAliveMsecs: 10000, maxSockets: 1, maxFreeSockets: 1, timeout: 30000, rejectUnauthorized: false }));
+  }
+  return agents.get(key);
+}
+
+function rawRequest(dev, method, uri, body, headers, timeout, direct) {
   const lib = dev.protocol === 'https' ? https : http;
   return new Promise((resolve, reject) => {
     const h = { ...headers };
     if (body) h['Content-Length'] = Buffer.byteLength(body);
     const req = lib.request({
       host: dev.ip, port: dev.port, path: uri, method, headers: h,
+      // долгие запросы (считывание карты, загрузка лица) — отдельным соединением, чтобы не занимать общее
+      agent: direct ? undefined : agentFor(dev),
       rejectUnauthorized: false, timeout: timeout || 8000,
     }, (res) => {
       const chunks = [];
@@ -160,7 +173,7 @@ async function pump(q) {
   if (!job) return;
   q.busy = true;
   try { job.resolve(await job.fn()); } catch (e) { job.reject(e); }
-  setTimeout(() => { q.busy = false; pump(q); }, 60); // короткая пауза между запросами
+  setTimeout(() => { q.busy = false; pump(q); }, 300); // пауза между запросами к одному домофону
 }
 
 const cache = new Map(), inflight = new Map();
@@ -180,13 +193,13 @@ function invalidate(dev) {
 }
 
 function isapi(dev, method, uri, body, contentType = 'application/xml', timeout, opts = {}) {
-  const run = () => isapiDirect(dev, method, uri, body, contentType, timeout);
+  const run = () => isapiDirect(dev, method, uri, body, contentType, timeout, opts.direct);
   return opts.direct ? run() : enqueue(dev, run, opts.priority);
 }
 
-async function isapiDirect(dev, method, uri, body, contentType = 'application/xml', timeout) {
+async function isapiDirect(dev, method, uri, body, contentType = 'application/xml', timeout, direct) {
   const headers = body ? { 'Content-Type': contentType } : {};
-  const first = await rawRequest(dev, method, uri, body, headers, timeout);
+  const first = await rawRequest(dev, method, uri, body, headers, timeout, direct);
   if (first.status !== 401) return first;
   const wa = [].concat(first.headers['www-authenticate'] || []).join(', ');
   let auth;
@@ -206,7 +219,7 @@ async function isapiDirect(dev, method, uri, body, contentType = 'application/xm
   } else {
     auth = 'Basic ' + Buffer.from(`${dev.user}:${dev.pass}`).toString('base64');
   }
-  return rawRequest(dev, method, uri, body, { ...headers, Authorization: auth }, timeout);
+  return rawRequest(dev, method, uri, body, { ...headers, Authorization: auth }, timeout, direct);
 }
 
 const SUB_STATUS = {
@@ -503,9 +516,9 @@ async function deviceApi(req, res, dev, rest, url) {
     if (!DOOR_CMDS.includes(b.cmd)) return send(res, 400, { error: 'Неизвестная команда' });
     return send(res, 200, await doorControl(dev, Number(b.door) || 1, b.cmd));
   }
-  if (rest === 'status' && M === 'GET') return send(res, 200, await cached(`${dev.id}:status`, 10000, () => deviceStatus(dev)));
-  if (rest === 'info' && M === 'GET') return send(res, 200, await cached(`${dev.id}:info`, 30000, () => deviceInfo(dev)));
-  if (rest === 'call' && M === 'GET') return send(res, 200, await cached(`${dev.id}:call`, 4000, () => callStatus(dev)));
+  if (rest === 'status' && M === 'GET') return send(res, 200, await cached(`${dev.id}:status`, 60000, () => deviceStatus(dev)));
+  if (rest === 'info' && M === 'GET') return send(res, 200, await cached(`${dev.id}:info`, 300000, () => deviceInfo(dev)));
+  if (rest === 'call' && M === 'GET') return send(res, 200, await cached(`${dev.id}:call`, 5000, () => callStatus(dev)));
   if (rest === 'call' && M === 'POST') {
     const b = await readJson(req);
     if (!['answer', 'hangUp', 'reject', 'cancel'].includes(b.cmd)) return send(res, 400, { error: 'Неизвестная команда' });
@@ -582,7 +595,7 @@ async function deviceApi(req, res, dev, rest, url) {
     const from = url.searchParams.get('from'), to = url.searchParams.get('to');
     if (!iso.test(from || '') || !iso.test(to || '')) return send(res, 400, { error: 'Некорректный период' });
     const pg = Math.max(0, Number(url.searchParams.get('page')) || 0);
-    return send(res, 200, await cached(`${dev.id}:ev:${from}:${to}:${pg}`, 15000, () => listEvents(dev, from, to, pg)));
+    return send(res, 200, await cached(`${dev.id}:ev:${from}:${to}:${pg}`, 60000, () => listEvents(dev, from, to, pg)));
   }
 
   return send(res, 404, { error: 'Не найдено' });

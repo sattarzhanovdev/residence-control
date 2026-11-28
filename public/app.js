@@ -238,6 +238,8 @@ $$('[data-open-current]').forEach((b) => (b.onclick = () => openDoor(currentId, 
 // ---------- обзор ----------
 let camsOn = false, camGen = 0;
 function stopCams() { camsOn = false; camGen++; }
+// при переходе на видео сразу проверяем звонок, а не ждём следующего опроса
+window.addEventListener('hashchange', () => setTimeout(pollCalls, 300));
 
 function renderOnlineKpi() {
   const known = devices.filter((d) => status[d.id]?.state && status[d.id].state !== '');
@@ -280,7 +282,7 @@ async function loadOverview() {
           el.querySelector('em').textContent = '';
         } catch { el.querySelector('em').textContent = 'Нет изображения'; }
       }
-      await new Promise((r) => setTimeout(r, 10000));
+      await new Promise((r) => setTimeout(r, 30000));
     }
   })();
   // цифры и события
@@ -446,9 +448,11 @@ $('#fsBtn').onclick = () => {
 let ringId = null;
 const callFails = {};
 async function pollCalls() {
-  if (document.hidden) return; // свёрнутая вкладка домофоны не опрашивает
+  // Опрашиваем только открытый домофон и только на странице видео:
+  // частый опрос всех домофонов перегружал их и они перезагружались.
+  if (document.hidden || page !== 'video' || !currentId) { $('#callBanner').hidden = true; return; }
   let ringing = null, onCall = null;
-  await Promise.all(devices.map(async (d) => {
+  await Promise.all(devices.filter((d) => d.id === currentId).map(async (d) => {
     if ((callFails[d.id] || 0) >= 5) return;
     try {
       const r = await api('GET', `/api/devices/${d.id}/call`);
