@@ -155,6 +155,34 @@
     if (!confirm('Удалить фото лица? Оно сотрётся и с домофонов.')) return;
     try { current = await api('DELETE', `/api/residents/${current.id}/face`); renderExtra(); } catch (e) { toast(e.message, 'bad'); }
   };
+  // ---------- QR-пропуск ----------
+  let qrList = [], qrIdx = 0, qrInfo = null;
+  function showQr() {
+    const c = qrList[qrIdx];
+    $('#qrEyebrow').textContent = `QR-пропуск · ${current.name}`;
+    $('#qrDoor').textContent = c.name;
+    if (c.code && window.qrcode) {
+      const q = qrcode(0, 'M'); q.addData(c.code); q.make();
+      $('#qrBox').innerHTML = q.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
+    } else {
+      $('#qrBox').innerHTML = `<p class="ev-bad">${esc(c.error || 'Не удалось нарисовать код')}</p>`;
+    }
+    const until = new Date(qrInfo.expiresAt).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    $('#qrNote').textContent = c.code ? `Действует до ${until} · проходов: ${qrInfo.times}` : '';
+    $('#qrPos').textContent = `${qrIdx + 1} из ${qrList.length}`;
+    $('#qrPrev').disabled = qrIdx === 0; $('#qrNext').disabled = qrIdx === qrList.length - 1;
+  }
+  $('#qrPrev').onclick = () => { qrIdx--; showQr(); };
+  $('#qrNext').onclick = () => { qrIdx++; showQr(); };
+  $('#resQr').onclick = (e) => busy(e.currentTarget, 'Выпускаю…', async () => {
+    try {
+      qrInfo = await api('POST', `/api/residents/${current.id}/qr`, { validMinutes: Number($('#qrValid').value), times: Number($('#qrTimes').value) });
+      qrList = qrInfo.codes; qrIdx = 0;
+      if (!qrList.length) return toast('Нет домофонов для QR', 'bad');
+      showQr(); $('#qrDlg').showModal();
+    } catch (err) { toast(err.message, 'bad'); }
+  });
+
   $('#resResync').onclick = async () => { try { current = await api('POST', `/api/residents/${current.id}/resync`); renderExtra(); toast('Записываю заново'); } catch (e) { toast(e.message, 'bad'); } };
 
   // ---------- счета ----------

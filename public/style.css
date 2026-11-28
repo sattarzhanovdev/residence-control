@@ -273,6 +273,10 @@ fieldset.block input { background: var(--paper); }
 .chips button:hover { color: var(--danger); }
 .file-btn { cursor: pointer; }
 #userExtra, #resExtra { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.qr-form { align-items: stretch; text-align: center; }
+.qr-box { background: #fff; border: 1px solid var(--mist); border-radius: 12px; padding: 12px; display: flex; justify-content: center; }
+.qr-box svg { width: 100%; max-width: 360px; height: auto; display: block; }
+.qr-box .ev-bad { padding: 40px 12px; }
 .face-row { display: flex; gap: 16px; align-items: flex-start; }
 .face-row img { width: 84px; height: 84px; object-fit: cover; border-radius: 12px; border: 1px solid var(--mist); }
 .sync-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; font-size: 14px; }
@@ -313,6 +317,7 @@ fieldset.block input { background: var(--paper); }
   .kpi-value { font-size: 32px; }
   .dev-grid { grid-template-columns: 1fr; }
   .row { flex-wrap: wrap; }
+  .row .grow { min-width: 140px; }
   .w-port { width: calc(50% - 6px); }
   dialog form { padding: 22px; }
   dialog h2 { font-size: 32px; }

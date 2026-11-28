@@ -393,6 +393,19 @@
         <div class="btn-row"><button type="button" class="btn" id="resCode">Выдать код входа</button></div>
       </fieldset>
       <fieldset class="block">
+        <legend>QR-пропуск</legend>
+        <p class="muted">Каждый домофон жителя выпустит свой QR-код. Покажите код камере домофона с расстояния 15–25 см.</p>
+        <div class="row">
+          <label class="grow">Действует
+            <select id="qrValid"><option value="60">1 час</option><option value="1440">1 сутки</option><option value="10080">7 дней</option><option value="43200">30 дней</option></select>
+          </label>
+          <label class="grow">Проходов
+            <select id="qrTimes"><option value="10">10</option><option value="100">100</option><option value="1000">1000</option></select>
+          </label>
+        </div>
+        <div class="btn-row"><button type="button" class="btn" id="resQr">Выпустить QR</button></div>
+      </fieldset>
+      <fieldset class="block">
         <legend>Карты</legend>
         <ul class="chips" id="resCards"></ul>
         <div class="row">
@@ -419,6 +432,22 @@
         <div class="btn-row"><button type="button" class="btn" id="resResync">Записать заново</button></div>
       </fieldset>
     </div>
+  </form>
+</dialog>
+
+<!-- QR-пропуск -->
+<dialog id="qrDlg">
+  <form method="dialog" class="qr-form">
+    <p class="eyebrow" id="qrEyebrow">QR-пропуск</p>
+    <h2 id="qrDoor">—</h2>
+    <div class="qr-box" id="qrBox"></div>
+    <p class="muted" id="qrNote"></p>
+    <div class="dlg-actions spread">
+      <button type="button" class="btn" id="qrPrev">‹</button>
+      <span class="muted" id="qrPos"></span>
+      <button type="button" class="btn" id="qrNext">›</button>
+    </div>
+    <div class="dlg-actions"><button class="btn primary">Закрыть</button></div>
   </form>
 </dialog>
 
@@ -488,6 +517,7 @@
 </dialog>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script src="app.js"></script>
 <script src="residents.js"></script>
 </body>
