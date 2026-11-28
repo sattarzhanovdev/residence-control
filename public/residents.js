@@ -71,11 +71,13 @@
     $('#resEyebrow').textContent = current ? `Житель № ${current.employeeNo}` : 'Новый житель';
     $('#resTitle').textContent = current ? current.name : 'Новый житель';
     $('#resDelete').hidden = $('#resExtra').hidden = !current;
+    $('#resClearPinRow').hidden = true;
     if (current) {
       f.name.value = current.name; f.entrance.value = current.entrance; f.apartment.value = current.apartment || '';
       f.floor.value = current.floor ?? ''; f.phone.value = current.phone || ''; f.active.checked = current.active;
       f.valid_from.value = (current.validFrom || '').slice(0, 10); f.valid_to.value = (current.validTo || '').slice(0, 10);
       f.pin.placeholder = current.hasPin ? 'задан — введите новый, чтобы сменить' : '4–8 цифр';
+      $('#resClearPinRow').hidden = !current.hasPin;
       renderExtra();
     }
     $('#resWhere').textContent = whereText(f.entrance.value);
@@ -110,10 +112,19 @@
     e.preventDefault();
     const b = Object.fromEntries(new FormData(resForm));
     b.active = resForm.elements.active.checked;
-    if (current && !b.pin) delete b.pin;
+    const clearPin = resForm.elements.clearPin.checked;
+    delete b.clearPin;
+    if (clearPin) b.pin = '';               // явно стираем PIN
+    else if (current && !b.pin) delete b.pin; // пустое поле — не менять
     try {
       await busy($('#resSave'), 'Сохраняю…', async () => {
-        if (current) { current = await api('PUT', `/api/residents/${current.id}`, b); renderExtra(); toast('Сохранено, записываю на домофоны', 'ok'); }
+        if (current) {
+          current = await api('PUT', `/api/residents/${current.id}`, b); renderExtra();
+          resForm.elements.clearPin.checked = false; resForm.elements.pin.value = '';
+          $('#resClearPinRow').hidden = !current.hasPin;
+          resForm.elements.pin.placeholder = current.hasPin ? 'задан — введите новый, чтобы сменить' : '4–8 цифр';
+          toast('Сохранено, записываю на домофоны', 'ok');
+        }
         else { const r = await api('POST', '/api/residents', b); toast('Житель добавлен, записываю на домофоны', 'ok'); await openResident(r.id); }
       });
     } catch (err) { $('#resError').textContent = err.message; }
