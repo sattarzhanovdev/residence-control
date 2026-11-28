@@ -35,11 +35,12 @@ export default function CallScreen({ route, navigation }: StackProps<'Call'>) {
       javaScriptEnabled
       originWhitelist={['https://*', 'http://*']}
       onMessage={(e) => {
-        let m: { type?: string } = {};
+        let m: { type?: string; connected?: boolean } = {};
         try { m = JSON.parse(e.nativeEvent.data); } catch {}
         if (m.type === 'opened') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         if (m.type === 'connected') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-        if (m.type === 'ended') setTimeout(() => navigation.canGoBack() && navigation.goBack(), 1500);
+        // разговор был — закрываем экран сами; не соединилось — оставляем текст ошибки, житель закроет «Назад»
+        if (m.type === 'ended' && m.connected) setTimeout(() => navigation.canGoBack() && navigation.goBack(), 1500);
         if (m.type === 'unauthorized') signOut();
       }}
     />

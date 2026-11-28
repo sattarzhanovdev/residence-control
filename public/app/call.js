@@ -8,7 +8,9 @@ const callId = params.get('call') || '';
 const token = params.get('token') || '';
 history.replaceState(null, '', location.pathname); // токен не остаётся в адресе
 const video = $('#video');
-let ua = null, session = null, call = null, muted = false, started = 0, tick = null, ended = false;
+let ua = null, session = null, call = null, muted = false, started = 0, tick = null, ended = false, connected = false;
+// что происходит со звонком — в журнал панели (если звонок не соединился, видно почему)
+const diag = (m) => fetch(`/api/app/calls/${callId}/diag`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ msg: m }) }).catch(() => {});
 const msg = (t) => { $('#msg').textContent = t; };
 const post = (m) => { try { window.ReactNativeWebView?.postMessage(JSON.stringify(m)); } catch {} };
 
@@ -26,13 +28,15 @@ async function api(method, path, body) {
 function end(text) {
   if (ended) return;
   ended = true;
+  diag(`конец: ${text || "Звонок завершён"}${connected ? "" : " (не соединился)"}`);
   clearInterval(tick);
   msg(text || 'Звонок завершён');
   $('#timer').hidden = true;
   try { session && !session.isEnded() && session.terminate(); } catch {}
   try { ua && ua.stop(); } catch {}
   $('#mute').disabled = $('#end').disabled = true;
-  post({ type: 'ended' });
+  // соединялись — закрываем экран сами; не соединились — оставляем текст ошибки на экране
+  post({ type: 'ended', connected });
 }
 
 function startTimer() {
@@ -45,7 +49,8 @@ function startTimer() {
 
 async function start() {
   if (!callId || !token) return msg('Откройте звонок из приложения');
-  if (!window.isSecureContext || !navigator.mediaDevices) return end('Для разговора нужен защищённый адрес (https)');
+  diag(`страница открыта: secure=${window.isSecureContext} mediaDevices=${!!navigator.mediaDevices} webrtc=${typeof RTCPeerConnection} ua=${navigator.userAgent.slice(0, 90)}`);
+  if (!window.isSecureContext || !navigator.mediaDevices) return end('Это приложение не даёт доступ к микрофону для звонка (mediaDevices недоступен)');
   let a;
   try { a = await api('POST', `calls/${callId}/answer`); } catch (e) { return end(e.message); }
   call = a.call;
@@ -58,12 +63,14 @@ async function start() {
     sockets: [socket], uri: `sip:${a.sip.user}@${location.hostname}`, password: a.sip.password,
     register: true, session_timers: false, user_agent: 'Amanat Residence',
   });
+  ua.on('connected', () => diag('SIP: WebSocket подключён'));
   ua.on('registered', () => { msg('Соединяю с домофоном…'); api('POST', `calls/${callId}/ready`).catch((e) => end(e.message)); });
   ua.on('registrationFailed', (e) => end(`Не удалось подключиться к серверу звонков (${e.cause})`));
   ua.on('disconnected', () => { if (!session) end('Нет связи с сервером звонков'); });
   ua.on('newRTCSession', (e) => {
     if (e.originator !== 'remote' || session) { try { e.session.terminate(); } catch {} return; }
     session = e.session;
+    diag('входящий от сервера — принимаю');
     session.on('peerconnection', (p) => {
       p.peerconnection.addEventListener('track', (t) => {
         const stream = video.srcObject || new MediaStream();
@@ -72,9 +79,9 @@ async function start() {
         if (t.track.kind === 'video') $('#snap').hidden = true;
       });
     });
-    session.on('confirmed', () => { msg(''); startTimer(); post({ type: 'connected' }); });
+    session.on('confirmed', () => { connected = true; diag('разговор начался'); msg(''); startTimer(); post({ type: 'connected' }); });
     session.on('ended', () => end('Гость завершил звонок'));
-    session.on('failed', (f) => end(f.cause === 'User Denied Media Access' ? 'Нет доступа к микрофону — разрешите его в настройках телефона' : 'Звонок не состоялся'));
+    session.on('failed', (f) => { diag(`сеанс не удался: ${f.cause}`); end(f.cause === 'User Denied Media Access' ? 'Нет доступа к микрофону — разрешите его в настройках телефона' : 'Звонок не состоялся: ' + f.cause); });
     // сервер звонит нам сразу после «готов» — принимаем без вопросов (житель уже нажал «Ответить»)
     session.answer({ mediaConstraints: { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false } });
   });
