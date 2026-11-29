@@ -8,9 +8,10 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
-import { View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { RootStack, Tabs } from './src/nav';
+import { useWindowDimensions, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { IncomingCall } from './src/components/IncomingCall';
+import { navRef, type RootStack, type Tabs } from './src/nav';
 import BillsScreen from './src/screens/BillsScreen';
 import DoorScreen from './src/screens/DoorScreen';
 import DoorsScreen from './src/screens/DoorsScreen';
@@ -20,6 +21,7 @@ import InvoiceScreen from './src/screens/InvoiceScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import PasswordScreen from './src/screens/PasswordScreen';
 import ProfileScreen from './src/screens/ProfileScreen';
+import TalkScreen from './src/screens/TalkScreen';
 import { AppProvider, useApp } from './src/state';
 import { colors, fonts } from './src/theme';
 
@@ -42,15 +44,22 @@ const TAB_ICONS: Record<keyof Tabs, [keyof typeof Ionicons.glyphMap, keyof typeo
 
 function TabsScreen() {
   const { due } = useApp();
+  // нижний бар под любой телефон: высота с учётом полоски жестов, на широких экранах подпись рядом с иконкой
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const wide = width >= 600;
+  const bottom = Math.max(insets.bottom, 8);
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: colors.dusk,
         tabBarInactiveTintColor: colors.ash,
-        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.mist, height: 64, paddingTop: 6 },
-        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: 11, marginBottom: 6 },
-        tabBarIcon: ({ focused, color }) => <Ionicons name={TAB_ICONS[route.name][focused ? 0 : 1]} size={24} color={color} />,
+        tabBarLabelPosition: wide ? 'beside-icon' : 'below-icon',
+        tabBarStyle: { backgroundColor: colors.paper, borderTopColor: colors.mist, height: (wide ? 52 : 56) + bottom, paddingTop: 6, paddingBottom: bottom },
+        tabBarItemStyle: { maxWidth: wide ? 200 : undefined },
+        tabBarLabelStyle: { fontFamily: fonts.sansMedium, fontSize: wide ? 13 : 11 },
+        tabBarIcon: ({ focused, color }) => <Ionicons name={TAB_ICONS[route.name][focused ? 0 : 1]} size={wide ? 22 : 24} color={color} />,
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ title: 'Главная' }} />
@@ -82,6 +91,7 @@ function Root() {
       <Stack.Screen name="Invoice" component={InvoiceScreen} options={{ title: 'Счёт' }} />
       <Stack.Screen name="History" component={HistoryScreen} options={{ title: 'История открытий' }} />
       <Stack.Screen name="Password" component={PasswordScreen} options={{ title: 'Сменить пароль' }} />
+      <Stack.Screen name="Talk" component={TalkScreen} options={{ headerShown: false, presentation: 'fullScreenModal', gestureEnabled: false }} />
     </Stack.Navigator>
   );
 }
@@ -94,9 +104,10 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="dark" />
       <AppProvider>
-        <NavigationContainer theme={navTheme}>
+        <NavigationContainer theme={navTheme} ref={navRef}>
           <Root />
         </NavigationContainer>
+        <IncomingCall />
       </AppProvider>
     </SafeAreaProvider>
   );

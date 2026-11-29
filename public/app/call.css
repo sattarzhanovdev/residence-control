@@ -1,0 +1,67 @@
+/* Разговор с гостем у домофона — в стиле системного экрана вызова: имя и статус сверху,
+   камера в карточке по центру, кнопки внизу; отступы под «чёлку» и полоску жестов. */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  height: 100vh; height: 100dvh;
+  display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 20px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  background: radial-gradient(130% 70% at 50% 0%, #1d2634 0%, #0b0d12 65%);
+  color: #fff; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+svg { width: 24px; height: 24px; display: block; flex: none; }
+
+.top { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; min-height: 44px; }
+.back {
+  width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .12); color: #fff; cursor: pointer;
+}
+.back svg { width: 20px; height: 20px; }
+.head { text-align: center; padding: 6px 0 18px; }
+.who { font-size: 13px; letter-spacing: .3px; color: rgba(255, 255, 255, .6); text-transform: uppercase; }
+.title { margin: 4px 0 0; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -.4px; }
+.status { margin-top: 6px; font-size: 15px; color: rgba(255, 255, 255, .75); font-variant-numeric: tabular-nums; min-height: 21px; }
+.status.live { color: #5fd68a; }
+
+.cam {
+  position: relative; flex: 1; min-height: 0; max-height: 62vh; border-radius: 24px; overflow: hidden;
+  background: #14171d; box-shadow: 0 20px 50px rgba(0, 0, 0, .45);
+}
+.cam video, .cam img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam .placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, .35); }
+.cam .placeholder svg { width: 56px; height: 56px; }
+.badge {
+  position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px; border-radius: 999px; background: rgba(0, 0, 0, .5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  font-size: 12px; font-weight: 600;
+}
+.badge i { width: 7px; height: 7px; border-radius: 50%; background: #e5484d; }
+
+.note {
+  margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .08);
+  color: rgba(255, 255, 255, .85); font-size: 14px; text-align: center;
+}
+.bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 22px; }
+.ctl {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: none; padding: 0;
+  color: rgba(255, 255, 255, .85); font: inherit; font-size: 13px; cursor: pointer;
+}
+.ctl:disabled { opacity: .4; }
+.round {
+  width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, .14); color: #fff; transition: transform .12s, background .2s;
+}
+.round svg { width: 28px; height: 28px; }
+.ctl:active .round { transform: scale(.93); }
+.round.light { background: #fff; color: #11141a; }
+.round.red { background: #e5484d; }
+.ctl.on .round { background: #fff; color: #11141a; }
+.ctl.done .round { background: #2f9e5b; color: #fff; }
+
+/* невысокий экран (маленький телефон, поворот) — компактнее */
+@media (max-height: 640px) {
+  .head { padding-bottom: 10px; } .title { font-size: 22px; }
+  .round { width: 58px; height: 58px; } .bar { padding-top: 14px; }
+}

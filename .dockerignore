@@ -1,0 +1,17 @@
+# В образ попадают только server.js и public/ (см. deploy/vps/Dockerfile)
+.git
+.claude
+node_modules
+mobile
+test
+tools
+deploy/vps/data
+deploy/vps/video
+deploy/vps/.env
+*.json
+!package.json
+*.p8
+*.pem
+tls
+data
+*.log

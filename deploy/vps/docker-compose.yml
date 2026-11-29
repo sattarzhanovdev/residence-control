@@ -1,0 +1,64 @@
+# VPS Amanat Residence. Всё в сети хоста (network_mode: host):
+#   caddy    — :80/:443, HTTPS для домена; наружу — приложение жителей (порт 8090) и SIP по WebSocket (/sip);
+#   panel    — 127.0.0.1:3000 админ-панель (только Tailscale), 127.0.0.1:8090 приложение жителей;
+#   go2rtc   — API 127.0.0.1:1984, видео WebRTC для телефонов на :8555;
+#   asterisk — SIP для домофонов :5060/udp (файрвол: только адрес ЖК), голос и видео звонков :10000-10200/udp,
+#              ARI/WebSocket — 127.0.0.1:8088, AMI — 127.0.0.1:5038.
+# До домофонов VPS достаёт через туннель на мини-ПК (служба intercom-tunnel, см. README).
+name: domofon
+
+services:
+  panel:
+    build:
+      context: ../..
+      dockerfile: deploy/vps/Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      PORT: "3000"                    # админ-панель — только через Tailscale (tailscale serve)
+      APP_PORT: "8090"                # приложение жителей — наружу через Caddy
+      BIND_HOST: "127.0.0.1"          # только локально — снаружи доступ через Caddy и Tailscale
+      DATA_DIR: /data
+      GO2RTC_URL: http://127.0.0.1:1984
+      GO2RTC_CONFIG: /video/go2rtc.yaml
+      GO2RTC_WEBRTC_LISTEN: ":8555"
+      GO2RTC_WEBRTC: "stun:8555"      # go2rtc сам узнает публичный IP VPS
+      TRUST_PROXY: "1"
+      PUBLIC_URL: "https://${DOMAIN}"
+      SIP_CONF_DIR: /asterisk         # учётки SIP домофонов и жителей (общая папка с Asterisk)
+      SIP_PUBLIC_IP: "${PUBLIC_IP}"
+      SIP_WS_PATH: /sip
+    volumes:
+      - ./data:/data                  # devices.json, config.json, residence.db, sip.json, push.json, ключи push
+      - ./video:/video                # go2rtc.yaml (в нём пароли домофонов)
+      - ./asterisk-generated:/asterisk
+
+  go2rtc:
+    image: alexxit/go2rtc:1.9.9
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./video:/config               # тот же go2rtc.yaml, который пишет панель
+
+  asterisk:
+    build: ./asterisk
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [panel]
+    volumes:
+      - ./asterisk-generated:/etc/asterisk/generated:ro
+
+  caddy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

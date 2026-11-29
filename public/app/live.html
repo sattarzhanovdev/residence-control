@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Камера — Amanat Residence</title>
+  <link rel="stylesheet" href="live.css">
+</head>
+<body>
+  <!-- Живое видео и разговор для приложения Amanat Residence (открывается внутри приложения).
+       Адрес: /app/live.html#door=<id>&token=<сессия>&talk=1 — часть после # на сервер не уходит. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-mic-off" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21M4 4l16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 017.6-1.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <main class="stage">
+    <video id="video" playsinline autoplay muted></video>
+    <img id="snap" alt="Камера домофона" hidden>
+    <span class="live" id="live" hidden>LIVE</span>
+    <p class="msg" id="msg">Подключение…</p>
+  </main>
+  <p class="hint" id="hint" hidden></p>
+  <nav class="bar">
+    <button class="ctl" id="sound" aria-label="Звук"><span class="round"><svg><use href="#i-mute"/></svg></span><span class="lbl">Звук</span></button>
+    <button class="ctl" id="talk" aria-label="Говорить"><span class="round big"><svg><use href="#i-mic"/></svg></span><span class="lbl">Говорить</span></button>
+    <button class="ctl" id="open" aria-label="Открыть дверь"><span class="round big accent"><svg><use href="#i-unlock"/></svg></span><span class="lbl">Открыть</span></button>
+  </nav>
+  <script src="live.js"></script>
+</body>
+</html>

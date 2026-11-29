@@ -1,0 +1,22 @@
+# HTTPS для домена приложения (сертификат Let's Encrypt Caddy получает и продлевает сам).
+# Наружу — только сервер приложения жителей (порт 8090): API /api/app, оплата /pay, веб-приложение /app,
+# политика конфиденциальности; и SIP по WebSocket (/sip) для звонков в приложении.
+# Маршрутов админки здесь нет вообще — админка только через Tailscale.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# звонки: SIP поверх WebSocket к Asterisk (вход — по паролю учётки жителя)
+	handle /sip {
+		rewrite * /ws
+		reverse_proxy 127.0.0.1:8088
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8090
+	}
+}

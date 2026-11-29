@@ -1,0 +1,22 @@
+{
+  "name": "Amanat Residence",
+  "short_name": "Amanat",
+  "description": "Двери, камера и звонки домофона, Face ID, чипы и счета жителя",
+  "lang": "ru",
+  "start_url": "/app/#home",
+  "scope": "/app/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f2f2f7",
+  "theme_color": "#f2f2f7",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Счета", "url": "/app/#bills", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Ключи", "url": "/app/#keys", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "История", "url": "/app/#history", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -3,7 +3,8 @@
 // поэтому этот сервер на Node.js работает прокси к ISAPI, а видео отдаёт через go2rtc.
 //
 // Локально (Windows): двойной клик по «Открыть панель.vbs» → http://localhost:8080
-// На сервере (Docker): BIND_HOST=100.86.49.22, DATA_DIR=/data, TLS_DIR=/data/tls, GO2RTC_URL=http://127.0.0.1:1984
+// На VPS (Docker): см. deploy/vps — панель на 127.0.0.1, наружу через Caddy только приложение жителей.
+// Нужен Node.js 22.5+ (встроенная SQLite).
 
 const http = require('http');
 const https = require('https');
@@ -21,12 +22,16 @@ const TLS_DIR = process.env.TLS_DIR || '';
 const GO2RTC_URL = process.env.GO2RTC_URL || '';
 const GO2RTC_CONFIG = process.env.GO2RTC_CONFIG || path.join(DATA_DIR, 'go2rtc.yaml');
 const GO2RTC_WEBRTC = process.env.GO2RTC_WEBRTC || (BIND_HOST ? `${BIND_HOST}:8555` : '');
+// На VPS go2rtc слушает все адреса (:8555), а телефонам сообщает свой публичный IP (stun:8555 — узнать через STUN)
+const GO2RTC_WEBRTC_LISTEN = process.env.GO2RTC_WEBRTC_LISTEN || GO2RTC_WEBRTC;
+// За обратным прокси (Caddy на VPS) реальный адрес клиента — в X-Forwarded-For
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const DATA_FILE = path.join(DATA_DIR, 'devices.json');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 // API приложения жителей — отдельный порт: наружу (через VPS) выставляется только он, админка остаётся закрытой
 const APP_PORT = Number(process.env.APP_PORT) || 8090;
-const PUBLIC_URL = process.env.PUBLIC_URL || ''; // адрес для жителей, например https://app.amanat-residence.kg
+const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, ''); // адрес для жителей, например https://app.amanat-residence.kg
 const STARTUP_FILE = path.join(process.env.APPDATA || os.homedir(),
   'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'intercom-panel.vbs');
 
@@ -35,6 +40,28 @@ const cfg = { remote: false, adminPassword: '' };
 try { Object.assign(cfg, JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'))); } catch {}
 if (cfg.remote && !cfg.adminPassword) cfg.remote = false;
 const saveCfg = () => fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { encoding: 'utf8', mode: 0o600 });
+
+// Пароль панели храним как scrypt-хэш: «scrypt:<соль>:<хэш>». Старый пароль открытым текстом
+// при запуске переводится в хэш. Сброс пароля — по-прежнему очистить adminPassword в config.json.
+function hashPassword(pass) {
+  const salt = crypto.randomBytes(16);
+  return `scrypt:${salt.toString('hex')}:${crypto.scryptSync(String(pass), salt, 32).toString('hex')}`;
+}
+function checkPassword(pass, stored) {
+  if (typeof pass !== 'string' || !stored) return false;
+  let a, b;
+  if (stored.startsWith('scrypt:')) {
+    const [, salt, hash] = stored.split(':');
+    a = crypto.scryptSync(pass, Buffer.from(salt, 'hex'), 32); b = Buffer.from(hash, 'hex');
+  } else {
+    a = crypto.createHash('sha256').update(pass).digest(); b = crypto.createHash('sha256').update(stored).digest();
+  }
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+if (cfg.adminPassword && !String(cfg.adminPassword).startsWith('scrypt:')) {
+  cfg.adminPassword = hashPassword(cfg.adminPassword);
+  try { saveCfg(); } catch (e) { console.log('Не удалось сохранить config.json:', e.message); }
+}
 const hostOf = () => BIND_HOST || (cfg.remote ? '0.0.0.0' : '127.0.0.1');
 
 function tailscaleAddresses() {
@@ -64,6 +91,8 @@ function saveDevices(list) {
   syncVideo().catch((e) => console.log('go2rtc:', e.message));
   // состав домофонов или их роли поменялись — пересчитать, где должны быть жители
   if (typeof residents !== 'undefined') residents.replanAll();
+  // и SIP-учётки домофонов (звонки) — сразу, а не через 30 секунд
+  if (typeof sip !== 'undefined') sip.syncConfig().catch(() => {});
 }
 const publicView = (d) => {
   const role = roleOf(d);
@@ -96,7 +125,7 @@ async function syncVideo() {
   const conf = {
     api: { listen: new URL(GO2RTC_URL).host },
     rtsp: { listen: '127.0.0.1:8554' },
-    webrtc: GO2RTC_WEBRTC ? { listen: GO2RTC_WEBRTC, candidates: [GO2RTC_WEBRTC] } : {},
+    webrtc: GO2RTC_WEBRTC ? { listen: GO2RTC_WEBRTC_LISTEN, candidates: [GO2RTC_WEBRTC] } : {},
     streams,
   };
   const text = JSON.stringify(conf, null, 2);
@@ -206,6 +235,10 @@ function cached(key, ttl, fn) {
 }
 function invalidate(dev) {
   for (const k of cache.keys()) if (k.startsWith(dev.id + ':') && !k.endsWith(':snap')) cache.delete(k);
+}
+// полностью забыть кэш домофона (после изменения подключения или удаления)
+function forget(dev) {
+  for (const k of cache.keys()) if (k.startsWith(dev.id + ':')) cache.delete(k);
 }
 
 function isapi(dev, method, uri, body, contentType = 'application/xml', timeout, opts = {}) {
@@ -441,9 +474,12 @@ const EVENT_NAMES = {
   '3:80': 'Вход в настройки на устройстве', '3:90': 'Удалённый вход в систему', '3:123': 'Удалённое изменение настроек',
   '3:126': 'Удалённая перезагрузка', '1:1028': 'Тревога: взлом корпуса', '2:39': 'Нет сети',
 };
-async function listEvents(dev, from, to, page) {
+async function listEvents(dev, from, to, page, employeeNo) {
   const cond = (pos, max) => ({
-    AcsEventCond: { searchID: sid(), searchResultPosition: pos, maxResults: max, major: 0, minor: 0, startTime: from, endTime: to },
+    AcsEventCond: {
+      searchID: sid(), searchResultPosition: pos, maxResults: max, major: 0, minor: 0, startTime: from, endTime: to,
+      ...(employeeNo ? { employeeNoString: String(employeeNo) } : {}),
+    },
   });
   // Домофон отдаёт события от старых к новым — сначала узнаём общее количество, потом берём «хвост»
   const first = await isapiJson(dev, 'POST', '/ISAPI/AccessControl/AcsEvent?format=json', cond(0, 1));
@@ -479,9 +515,37 @@ const sessions = {
   delete: (t) => { sessionStore.delete(hashToken(t)); saveSessions(); },
   clear: () => { sessionStore.clear(); saveSessions(); },
 };
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  // шрифты админки — с Google Fonts; скрипты — только свои (библиотека QR лежит в public/vendor)
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; " +
+    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+};
 function send(res, code, obj, extraHeaders) {
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
+  res.writeHead(code, { ...SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...extraHeaders });
   res.end(JSON.stringify(obj));
+}
+
+// Адрес клиента: за Caddy на этой же машине — из X-Forwarded-For (последний — тот, что дописал сам прокси)
+function clientIp(req) {
+  const direct = req.socket.remoteAddress || '';
+  if (TRUST_PROXY && /^(127\.0\.0\.1|::1|::ffff:127\.0\.0\.1)$/.test(direct) && req.headers['x-forwarded-for']) {
+    return String(req.headers['x-forwarded-for']).split(',').pop().trim();
+  }
+  return direct;
+}
+// Защита от перебора пароля панели: не больше 10 ошибок за 15 минут с одного адреса
+const LOGIN_WINDOW = 15 * 60e3, LOGIN_MAX_FAILS = 10;
+const loginFails = new Map(); // ip -> { n, until }
+setInterval(() => { const now = Date.now(); for (const [ip, f] of loginFails) if (f.until < now) loginFails.delete(ip); }, 60e3).unref();
+const loginBlocked = (ip) => { const f = loginFails.get(ip); return !!f && f.n >= LOGIN_MAX_FAILS && f.until > Date.now(); };
+function loginFailed(ip) {
+  const f = loginFails.get(ip);
+  const cur = f && f.until > Date.now() ? f : { n: 0 };
+  loginFails.set(ip, { n: cur.n + 1, until: Date.now() + LOGIN_WINDOW });
 }
 function readBody(req, limit = 1e5) {
   return new Promise((resolve, reject) => {
@@ -513,7 +577,9 @@ function validateDevice(b, partial) {
   const ipOk = /^[a-zA-Z0-9.\-:]+$/.test(String(b.ip || ''));
   if (!partial || b.ip !== undefined) if (!ipOk) return 'Укажите корректный IP или адрес';
   for (const k of ['port', 'rtspPort']) if (b[k] !== undefined && b[k] !== '' && !(Number(b[k]) > 0 && Number(b[k]) < 65536)) return 'Некорректный порт';
-  if (b.door !== undefined && !(Number(b.door) >= 1 && Number(b.door) <= 16)) return 'Номер двери 1–16';
+  if (b.door !== undefined && b.door !== '' && !(Number(b.door) >= 1 && Number(b.door) <= 16)) return 'Номер двери 1–16';
+  if (b.protocol !== undefined && !['http', 'https'].includes(b.protocol)) return 'Протокол: http или https';
+  if (b.user !== undefined && !String(b.user).trim()) return 'Укажите логин домофона';
   if (b.kind !== undefined && !['entrance', 'gate'].includes(b.kind)) return 'Тип: подъезд или калитка';
   if (b.kind === 'entrance' && !(Number(b.entrance) >= 1 && Number(b.entrance) <= 99)) return 'Укажите номер подъезда';
   return null;
@@ -525,7 +591,36 @@ function applyRole(dev, b) {
   }
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'application/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8',
+};
+
+// Снимок камеры — не чаще раза в минуту на домофон: частые снимки совпадали с перезагрузками домофонов
+const snapshotOf = (dev) => cached(`${dev.id}:snap`, 60000, () => isapi(dev, 'GET', '/ISAPI/Streaming/channels/101/picture'));
+// Живое видео через go2rtc. talk — поток с каналом разговора (открывается только по кнопке «Говорить»)
+async function webrtcAnswer(dev, offer, talk) {
+  if (!GO2RTC_URL) throw Object.assign(new Error('Видеосервер не настроен — работает режим снимков'), { status: 501 });
+  const src = talk ? `${dev.id}_talk` : dev.id;
+  const r = await localRequest(`${GO2RTC_URL}/api/webrtc?src=${encodeURIComponent(src)}`, 'POST', offer, { 'Content-Type': 'application/json' });
+  if (r.status !== 200) throw Object.assign(new Error('Видео недоступно: ' + r.body.toString('utf8').slice(0, 200)), { status: 502 });
+  return r.body;
+}
+
+// Раздача файлов из public/ (админка и приложение жителя)
+function serveStatic(req, res, p) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }); return res.end(); }
+  if (p === '/app') { res.writeHead(301, { Location: '/app/' }); return res.end(); }
+  let rel;
+  try { rel = decodeURIComponent(p.endsWith('/') ? p + 'index.html' : p); } catch { res.writeHead(400); return res.end(); }
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (e, data) => {
+    if (e) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  });
+}
 
 async function deviceApi(req, res, dev, rest, url) {
   const M = req.method;
@@ -535,20 +630,17 @@ async function deviceApi(req, res, dev, rest, url) {
 
   // --- видео ---
   if (rest === 'snapshot' && M === 'GET') {
-    // Снимок с домофона — не чаще раза в минуту: частые снимки совпадали с перезагрузками домофонов
-    const r = await cached(`${dev.id}:snap`, 60000, () => isapi(dev, 'GET', '/ISAPI/Streaming/channels/101/picture'));
+    const r = await snapshotOf(dev);
     if (r.status !== 200) return send(res, 502, { error: isapiError(r) });
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store' });
     return res.end(r.body);
   }
   if (rest === 'webrtc' && M === 'POST') {
-    if (!GO2RTC_URL) return send(res, 501, { error: 'Видеосервер не настроен — работает режим снимков' });
-    const body = await readBody(req, 2e5);
-    const src = url.searchParams.get('talk') === '1' ? `${dev.id}_talk` : dev.id;
-    const r = await localRequest(`${GO2RTC_URL}/api/webrtc?src=${encodeURIComponent(src)}`, 'POST', body, { 'Content-Type': 'application/json' });
-    if (r.status !== 200) return send(res, 502, { error: 'Видео недоступно: ' + r.body.toString('utf8').slice(0, 200) });
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(r.body);
+    try {
+      const answer = await webrtcAnswer(dev, await readBody(req, 2e5), url.searchParams.get('talk') === '1');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(answer);
+    } catch (e) { return send(res, e.status || 502, { error: e.message }); }
   }
   if (rest === 'pic' && M === 'GET') {
     // картинка события: разрешаем только адреса этого же домофона
@@ -668,7 +760,10 @@ async function handler(req, res) {
       if (p === '/api/login' && req.method === 'POST') {
         const b = await readJson(req);
         if (!cfg.adminPassword) return send(res, 200, { token: '' });
-        if (b.password !== cfg.adminPassword) return send(res, 401, { error: 'Неверный пароль' });
+        const ip = clientIp(req);
+        if (loginBlocked(ip)) return send(res, 429, { error: 'Слишком много попыток. Попробуйте через 15 минут.' });
+        if (!checkPassword(b.password, cfg.adminPassword)) { loginFailed(ip); return send(res, 401, { error: 'Неверный пароль' }); }
+        loginFails.delete(ip);
         const t = newToken();
         return send(res, 200, { token: t }, sessionCookie(t));
       }
@@ -679,7 +774,7 @@ async function handler(req, res) {
       if (p === '/api/auth') {
         return send(res, 200, {
           required: !!cfg.adminPassword, ok: authorized(req), setup: MANAGED && !cfg.adminPassword,
-          video: !!GO2RTC_URL, httpsPort: TLS_DIR ? HTTPS_PORT : 0,
+          video: !!GO2RTC_URL, httpsPort: TLS_DIR ? HTTPS_PORT : 0, publicUrl: PUBLIC_URL,
         });
       }
       if (!authorized(req)) return send(res, 401, { error: 'Нужен вход' });
@@ -697,8 +792,8 @@ async function handler(req, res) {
         if (b.shutdown) { send(res, 200, { ok: true }); return setTimeout(() => process.exit(0), 300); }
         let pass = cfg.adminPassword;
         if (b.newPassword) {
-          if (String(b.newPassword).length < 4) return send(res, 400, { error: 'Пароль — минимум 4 символа' });
-          pass = String(b.newPassword);
+          if (String(b.newPassword).length < 6) return send(res, 400, { error: 'Пароль — минимум 6 символов' });
+          pass = hashPassword(b.newPassword);
         }
         if (b.clearPassword) pass = '';
         if (MANAGED && !pass) return send(res, 400, { error: 'На сервере панель должна быть с паролем' });
@@ -742,28 +837,23 @@ async function handler(req, res) {
           const b = await readJson(req);
           const err = validateDevice(b, true); if (err) return send(res, 400, { error: err });
           for (const k of ['name', 'ip', 'user', 'protocol']) if (b[k] !== undefined) dev[k] = String(b[k]).trim();
+          dev.name = (dev.name || dev.ip).slice(0, 80);
           for (const k of ['port', 'door', 'rtspPort']) if (b[k] !== undefined && b[k] !== '') dev[k] = Number(b[k]);
           if (b.pass) dev.pass = String(b.pass);
           applyRole(dev, b);
-          saveDevices(devices); invalidate(dev); cache.delete(`${dev.id}:snap`);
+          saveDevices(devices); forget(dev);
           return send(res, 200, publicView(dev));
         }
         if (!m[2] && req.method === 'DELETE') {
-          saveDevices(devices.filter((x) => x.id !== dev.id)); return send(res, 200, { ok: true });
+          saveDevices(devices.filter((x) => x.id !== dev.id)); forget(dev);
+          return send(res, 200, { ok: true });
         }
         if (m[2]) return await deviceApi(req, res, dev, m[2], url);
       }
       return send(res, 404, { error: 'Не найдено' });
     }
 
-    // статика
-    const file = path.normalize(path.join(PUBLIC_DIR, p === '/' ? 'index.html' : p));
-    if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); return res.end(); }
-    fs.readFile(file, (e, data) => {
-      if (e) { res.writeHead(404); return res.end('Not found'); }
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-      res.end(data);
-    });
+    return serveStatic(req, res, p);
   } catch (e) {
     if (res.headersSent) return res.end();
     if (e instanceof DeviceError) return send(res, 502, { ok: false, error: e.message });
@@ -784,14 +874,32 @@ const providers = {
   mbank: require('./lib/payments/mbank')({ publicUrl }),
 };
 const billing = require('./lib/billing')({ q, providers });
+const push = require('./lib/push')({ dataDir: DATA_DIR, q, residents, loadDevices });
+// звонки с домофонов в приложение — через наш SIP-сервер (Asterisk), адресно в квартиру
+const sip = require('./lib/sip')({ dataDir: DATA_DIR, q, residents, loadDevices, push });
+sip.start();
 const routes = require('./lib/api')({
-  q, residents, billing, providers, doorControl, loadDevices, readBody, readJson, send,
+  q, residents, billing, providers, doorControl, loadDevices, readBody, readJson, send, clientIp, push, sip,
   // снимок для приложения — тот же бережный кэш: не чаще раза в минуту на домофон
-  snapshot: (dev) => cached(`${dev.id}:snap`, 60000, () => isapi(dev, 'GET', '/ISAPI/Streaming/channels/101/picture'))
-    .then((r) => (r.status === 200 ? r.body : null)).catch(() => null),
+  snapshot: (dev) => snapshotOf(dev).then((r) => (r.status === 200 ? r.body : null)).catch(() => null),
+  webrtc: webrtcAnswer,
+  captureCard,
+  // проходы жителя за 30 дней с домофона — не чаще раза в минуту на пару «домофон — житель»
+  passes: (dev, emp) => {
+    const now = Date.now();
+    return cached(`${dev.id}:passes:${emp}`, 60000,
+      () => listEvents(dev, isoLocal(new Date(now - 30 * 864e5)), isoLocal(new Date(now + 2 * 864e5)), 0, emp));
+  },
+  video: () => !!GO2RTC_URL,
 });
+function isoLocal(d) {
+  const p = (n) => String(n).padStart(2, '0'), o = -d.getTimezoneOffset();
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}` +
+    `${o >= 0 ? '+' : '-'}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`;
+}
 
-// Отдельный сервер только для приложения жителей: никаких маршрутов админки
+// Отдельный сервер только для приложения жителей: никаких маршрутов админки.
+// На VPS наружу (через Caddy) выставляется только он: API, оплата, веб-приложение /app и политика конфиденциальности.
 const appServer = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
@@ -799,6 +907,8 @@ const appServer = http.createServer(async (req, res) => {
     if (p === '/health') return send(res, 200, { ok: true });
     if (await routes.app(req, res, p, url)) return;
     if (await routes.pay(req, res, p)) return;
+    if (p === '/' ) { res.writeHead(302, { Location: '/app/' }); return res.end(); }
+    if (p === '/app' || p.startsWith('/app/') || p === '/privacy.html') return serveStatic(req, res, p);
     send(res, 404, { error: 'Не найдено' });
   } catch (e) { if (!res.headersSent) send(res, 500, { error: e.message }); }
 });
@@ -831,3 +941,6 @@ if (TLS_DIR) {
 }
 
 syncVideo().catch((e) => console.log('go2rtc:', e.message));
+
+// Docker (docker stop) шлёт SIGTERM — завершаемся сразу, а не через 10 секунд по таймауту
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => process.exit(0));

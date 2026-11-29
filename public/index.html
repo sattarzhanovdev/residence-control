@@ -48,7 +48,7 @@
   <!-- ===== рабочая область ===== -->
   <div class="content">
     <header class="topbar">
-      <button class="btn icon menu-btn" id="menuBtn" aria-label="Меню">☰</button>
+      <button class="btn icon menu-btn" id="menuBtn" aria-label="Меню"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="page-title">
         <h1 id="pageTitle">Обзор</h1>
         <p id="pageSub"></p>
@@ -61,12 +61,14 @@
         <button class="btn primary" data-for="residents" id="resAddBtn">Добавить жителя</button>
         <button class="btn" data-for="billing" id="payListBtn">Платежи</button>
         <button class="btn primary" data-for="billing" id="invAddBtn">Выставить счёт</button>
+        <button class="btn" data-for="invoice" id="ibCsv">Скачать CSV</button>
+        <button class="btn danger" data-for="invoice" id="ibCancel">Отменить неоплаченные</button>
         <button class="btn primary" data-for="video" data-open-current="1">Открыть дверь</button>
       </div>
     </header>
 
     <div class="call-banner" id="callBanner" hidden>
-      <span class="ring">🔔</span>
+      <span class="ring"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l1.5 2h-15zM10 20.5a2 2 0 004 0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
       <div><b id="callTitle">Звонят в домофон</b><div class="muted" id="callDev"></div></div>
       <span class="spacer"></span>
       <button class="btn primary" id="callOpen">Открыть дверь</button>
@@ -79,7 +81,7 @@
       <div class="empty">
         <h2>Пока нет домофонов</h2>
         <p>Добавьте первый по его IP-адресу.</p>
-        <button class="btn primary" onclick="openForm()">Добавить домофон</button>
+        <button class="btn primary" id="emptyAddBtn">Добавить домофон</button>
       </div>
     </section>
 
@@ -125,22 +127,115 @@
 
     <!-- счета -->
     <section class="page" id="page-billing" hidden>
-      <div class="kpis three">
-        <div class="kpi"><span class="kpi-label">К оплате</span><span class="kpi-value" id="bUnpaid">—</span><span class="kpi-note" id="bUnpaidNote"></span></div>
-        <div class="kpi"><span class="kpi-label">Просрочено</span><span class="kpi-value" id="bOverdue">—</span><span class="kpi-note">счетов</span></div>
-        <div class="kpi"><span class="kpi-label">Оплачено в этом месяце</span><span class="kpi-value" id="bPaid">—</span><span class="kpi-note">сом</span></div>
+      <div class="toolbar wrap filters" id="bFilters">
+        <div class="seg" id="bPeriod" role="group" aria-label="Период">
+          <button data-p="month" class="on">Этот месяц</button><button data-p="prev">Прошлый</button><button data-p="3m">3 мес.</button><button data-p="12m">12 мес.</button><button data-p="year">Этот год</button><button data-p="all">Всё время</button><button data-p="custom">Период…</button>
+        </div>
+        <span class="range" id="bRange" hidden>
+          <input type="date" id="bFrom" aria-label="С даты"><span class="muted">—</span><input type="date" id="bTo" aria-label="По дату">
+        </span>
+        <select id="invEntrance" class="compact"><option value="">Все подъезды</option></select>
+        <span class="muted" id="bRangeLabel"></span>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><span class="kpi-label">Начислено</span><span class="kpi-value" id="bIssued">—</span><span class="kpi-note" id="bIssuedNote"></span></div>
+        <div class="kpi"><span class="kpi-label">Поступило</span><span class="kpi-value" id="bReceived">—</span><span class="kpi-note" id="bReceivedNote"></span></div>
+        <div class="kpi"><span class="kpi-label">Собираемость</span><span class="kpi-value" id="bRate">—</span><span class="kpi-note" id="bRateNote"></span><span class="meter"><i id="bRateBar"></i></span></div>
+        <div class="kpi"><span class="kpi-label">Долг сейчас</span><span class="kpi-value" id="bDebt">—</span><span class="kpi-note" id="bDebtNote"></span></div>
+      </div>
+
+      <!-- выставленные счета -->
+      <div class="list-head">
+        <div class="seg" id="bView" role="tablist">
+          <button data-v="batches" class="on">Выставленные счета</button><button data-v="invoices">Счета жителей</button>
+        </div>
+        <span class="muted" id="invInfo"></span>
       </div>
       <div class="toolbar wrap">
-        <input id="invSearch" type="search" placeholder="Житель, назначение, номер счёта">
-        <select id="invStatus" class="compact">
-          <option value="">Все счета</option><option value="unpaid" selected>К оплате</option><option value="paid">Оплаченные</option><option value="cancelled">Отменённые</option>
-        </select>
-        <select id="invEntrance" class="compact"><option value="">Все подъезды</option></select>
+        <input id="invSearch" type="search" placeholder="Назначение, период, кому">
+        <select id="invStatus" class="compact"></select>
+        <span class="spacer"></span>
+        <button class="btn sm" id="invCsv" title="Скачать список для Excel">Скачать CSV</button>
+      </div>
+      <div class="table-wrap b-list">
+        <table class="table" id="batchTable">
+          <thead><tr><th>Счёт</th><th>Кому</th><th>Выставлен</th><th>Срок</th><th>Сумма</th><th>Оплатили</th><th>Собрано</th><th></th></tr></thead>
+          <tbody id="batchBody"></tbody>
+        </table>
+        <table class="table" id="invTable" hidden>
+          <thead><tr><th>Счёт</th><th>Житель</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th></th></tr></thead>
+          <tbody id="invBody"></tbody>
+        </table>
+      </div>
+
+      <h2 class="section-title">Аналитика за период</h2>
+      <div class="ov-grid b-grid">
+        <section class="panel span2">
+          <div class="panel-head"><h3>Начисления</h3><span class="muted" id="bChartSub"></span></div>
+          <div class="legend"><span><i style="background:var(--c-paid)"></i>Оплачено</span><span><i style="background:var(--c-due)"></i>Не оплачено</span></div>
+          <div class="chart" id="bChartIssued"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Подъезды</h3><span class="muted">% оплаты</span></div>
+          <div class="hbars" id="bChartEnt"></div>
+        </section>
+        <section class="panel span2">
+          <div class="panel-head"><h3>Поступления</h3><span class="muted">по дате оплаты</span></div>
+          <div class="chart" id="bChartPaid"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Способы оплаты</h3></div>
+          <div class="hbars" id="bChartProv"></div>
+          <div class="panel-head" style="margin-top:22px"><h3>Должники</h3><span class="muted">сейчас</span></div>
+          <ul class="debtors" id="bDebtors"></ul>
+        </section>
+      </div>
+
+    </section>
+
+    <!-- одно выставление счёта: вся статистика -->
+    <section class="page" id="page-invoice" hidden>
+      <a class="back" href="#/billing">‹ Все счета</a>
+      <div class="inv-head">
+        <div>
+          <p class="eyebrow" id="ibTarget"></p>
+          <p class="muted" id="ibMeta"></p>
+        </div>
+        <span class="badge big" id="ibBadge"></span>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><span class="kpi-label">Собрано</span><span class="kpi-value" id="ibPaid">—</span><span class="kpi-note" id="ibPaidNote"></span><span class="meter"><i id="ibBar"></i></span></div>
+        <div class="kpi"><span class="kpi-label">Оплатили</span><span class="kpi-value" id="ibPaidN">—</span><span class="kpi-note" id="ibPaidNNote"></span></div>
+        <div class="kpi"><span class="kpi-label">Не оплатили</span><span class="kpi-value" id="ibDebt">—</span><span class="kpi-note" id="ibDebtNote"></span></div>
+        <div class="kpi"><span class="kpi-label" id="ibDueLabel">Срок оплаты</span><span class="kpi-value" id="ibDue">—</span><span class="kpi-note" id="ibDueNote"></span></div>
+      </div>
+
+      <div class="ov-grid b-grid">
+        <section class="panel span2">
+          <div class="panel-head"><h3>Как платили</h3><span class="muted">собрано нарастающим итогом, по дням</span></div>
+          <div class="chart" id="ibChart"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h3>Подъезды</h3><span class="muted">оплатили</span></div>
+          <div class="hbars" id="ibEnt"></div>
+          <div class="panel-head" style="margin-top:22px"><h3>Способы оплаты</h3></div>
+          <div class="hbars" id="ibProv"></div>
+        </section>
+      </div>
+
+      <div class="list-head">
+        <div class="seg" id="ibFilter">
+          <button data-f="" class="on">Все</button><button data-f="unpaid">Не оплатили</button><button data-f="paid">Оплатили</button><button data-f="cancelled">Отменённые</button>
+        </div>
+        <input id="ibSearch" type="search" placeholder="Житель, квартира, телефон">
+        <span class="muted" id="ibInfo"></span>
       </div>
       <div class="table-wrap">
         <table class="table">
-          <thead><tr><th>Счёт</th><th>Житель</th><th>Назначение</th><th>Сумма</th><th>Срок</th><th>Статус</th><th></th></tr></thead>
-          <tbody id="invBody"></tbody>
+          <thead><tr><th>Житель</th><th>Кв.</th><th>Телефон</th><th>Номер счёта</th><th>Сумма</th><th>Статус</th><th>Оплачен</th><th></th></tr></thead>
+          <tbody id="ibBody"></tbody>
         </table>
       </div>
     </section>
@@ -164,8 +259,8 @@
         <button class="btn" id="soundBtn">Звук выкл.</button>
         <button class="btn" id="talkBtn">Говорить</button>
         <button class="btn" id="modeBtn">Режим: видео</button>
-        <button class="btn icon" id="shotBtn" title="Сохранить снимок">📷</button>
-        <button class="btn icon" id="fsBtn" title="Во весь экран">⛶</button>
+        <button class="btn icon" id="shotBtn" title="Сохранить снимок" aria-label="Сохранить снимок"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 015.5 7h2l1.5-2h6l1.5 2h2A1.5 1.5 0 0120 8.5V18a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="btn icon" id="fsBtn" title="Во весь экран" aria-label="Во весь экран"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>
       <p class="hint" id="talkHint" hidden></p>
     </section>
@@ -259,7 +354,7 @@
         <section class="panel">
           <h3>Пароль панели</h3>
           <p class="muted" id="passState"></p>
-          <label class="field">Новый пароль<input name="newPassword" type="password" autocomplete="new-password" placeholder="минимум 4 символа"></label>
+          <label class="field">Новый пароль<input name="newPassword" type="password" autocomplete="new-password" placeholder="минимум 6 символов" minlength="6"></label>
           <label class="check" id="clearPassRow"><input type="checkbox" name="clearPassword"> Убрать пароль</label>
         </section>
         <section class="panel">
@@ -306,7 +401,7 @@
     <p class="hint" id="passHint" hidden>Оставьте пустым, чтобы не менять пароль.</p>
     <p class="form-error" id="formError"></p>
     <div class="dlg-actions">
-      <button type="button" class="btn ghost" onclick="formDlg.close()">Отмена</button>
+      <button type="button" class="btn ghost" data-close-dlg>Отмена</button>
       <button type="submit" class="btn primary" id="saveBtn">Сохранить</button>
     </div>
   </form>
@@ -329,7 +424,7 @@
     <p class="hint" id="pinHint" hidden>PIN-код домофон не показывает. Оставьте поле пустым, чтобы не менять его.</p>
     <p class="form-error" id="userError"></p>
     <div class="dlg-actions">
-      <button type="button" class="btn ghost" onclick="userDlg.close()">Закрыть</button>
+      <button type="button" class="btn ghost" data-close-dlg>Закрыть</button>
       <button type="submit" class="btn primary" id="userSave">Сохранить</button>
     </div>
     <div id="userExtra" hidden>
@@ -383,7 +478,7 @@
     <div class="dlg-actions">
       <button type="button" class="btn danger" id="resDelete" hidden>Удалить</button>
       <span class="spacer"></span>
-      <button type="button" class="btn ghost" onclick="resDlg.close()">Закрыть</button>
+      <button type="button" class="btn ghost" data-close-dlg>Закрыть</button>
       <button type="submit" class="btn primary" id="resSave">Сохранить</button>
     </div>
 
@@ -426,6 +521,11 @@
             </div>
           </div>
         </div>
+      </fieldset>
+      <fieldset class="block">
+        <legend>Звонки с домофона</legend>
+        <p class="hint">Телефон жителя зазвонит как от домофона: видео и звук — живые, дверь не открывается.</p>
+        <div class="btn-row"><button type="button" class="btn" id="resTestCall">Тестовый звонок</button></div>
       </fieldset>
       <fieldset class="block">
         <legend>Запись на домофоны</legend>
@@ -486,7 +586,7 @@
     <p class="hint" id="invCount"></p>
     <p class="form-error" id="invError"></p>
     <div class="dlg-actions">
-      <button type="button" class="btn ghost" onclick="invDlg.close()">Отмена</button>
+      <button type="button" class="btn ghost" data-close-dlg>Отмена</button>
       <button type="submit" class="btn primary" id="invSave">Выставить</button>
     </div>
   </form>
@@ -518,7 +618,7 @@
 </dialog>
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="app.js"></script>
 <script src="residents.js"></script>
 </body>

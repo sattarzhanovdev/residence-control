@@ -2,11 +2,11 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { DoorRow } from '../components/DoorRow';
+import { DoorCard } from '../components/DoorCard';
 import type { RootStack } from '../nav';
 import { useApp } from '../state';
 import { colors, fonts, money, radius } from '../theme';
-import { Body, ErrorText, Eyebrow, Icon, IconName, ListGroup, Screen, SectionTitle } from '../ui';
+import { Body, ErrorText, Eyebrow, Icon, IconName, Screen, SectionTitle } from '../ui';
 
 function Action({ icon, title, onPress, badge }: { icon: IconName; title: string; onPress: () => void; badge?: number }) {
   return (
@@ -29,6 +29,7 @@ export default function HomeScreen() {
   const { resident, doors, due, refresh } = useApp();
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   if (!resident) return null;
 
   const hour = new Date().getHours();
@@ -37,7 +38,7 @@ export default function HomeScreen() {
   const initials = resident.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
   return (
-    <Screen onRefresh={async () => { setRefreshing(true); try { await refresh(); setError(null); } catch (e) { setError((e as Error).message); } setRefreshing(false); }} refreshing={refreshing}>
+    <Screen onRefresh={async () => { setRefreshing(true); setReloadKey((k) => k + 1); try { await refresh(); setError(null); } catch (e) { setError((e as Error).message); } setRefreshing(false); }} refreshing={refreshing}>
       {/* шапка */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 14, marginBottom: 20 }}>
         <View style={{ flex: 1 }}>
@@ -78,9 +79,11 @@ export default function HomeScreen() {
       </View>
 
       <ErrorText>{error}</ErrorText>
-      <SectionTitle action="Все" onAction={() => nav.navigate('Doors')}>Быстрое открытие</SectionTitle>
+      <SectionTitle action="Все" onAction={() => nav.navigate('Doors')}>Домофоны</SectionTitle>
       {doors.length ? (
-        <ListGroup>{doors.map((d) => <DoorRow key={d.id} door={d} onPress={() => nav.navigate('Door', { door: d })} />)}</ListGroup>
+        <View style={{ gap: 14 }}>
+          {doors.map((d) => <DoorCard key={d.id} door={d} reloadKey={reloadKey} onPress={() => nav.navigate('Door', { door: d })} />)}
+        </View>
       ) : <Body muted>Загружаю двери…</Body>}
     </Screen>
   );

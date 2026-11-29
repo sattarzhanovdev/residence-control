@@ -1,7 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Constants from 'expo-constants';
-import React from 'react';
+import React, { useState } from 'react';
+import { api } from '../api';
 import { Alert, Platform, Text, View } from 'react-native';
 import type { RootStack } from '../nav';
 import { useApp } from '../state';
@@ -12,9 +13,21 @@ const formatPhone = (p: string) => p.replace(/^\+996(\d{3})(\d{3})(\d{3})$/, '+9
 
 export default function ProfileScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStack>>();
-  const { resident, signOut } = useApp();
+  const { resident, signOut, checkCall } = useApp();
+  const [testing, setTesting] = useState(false);
   if (!resident) return null;
   const initials = resident.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  // тестовый звонок: сервер «позвонит» как домофон — экран звонка появится через секунду
+  async function testCall() {
+    if (testing) return;
+    setTesting(true);
+    try { await api.testCall(); await checkCall(); } catch (e) {
+      const m = (e as Error).message;
+      if (Platform.OS === 'web') globalThis.alert?.(m); else Alert.alert('Не получилось', m);
+    }
+    setTesting(false);
+  }
 
   function logout() {
     if (Platform.OS === 'web') { if (globalThis.confirm?.('Выйти из аккаунта?')) signOut(); return; }
@@ -39,6 +52,12 @@ export default function ProfileScreen() {
         <ListRow icon="business-outline" title="Подъезд" value={String(resident.entrance)} />
         <ListRow icon="home-outline" title="Квартира" value={resident.apartment || '—'} />
         <ListRow icon="layers-outline" title="Этаж" value={resident.floor !== null && resident.floor !== undefined ? String(resident.floor) : '—'} />
+      </ListGroup>
+
+      <SectionTitle>Звонки с домофона</SectionTitle>
+      <ListGroup>
+        <ListRow icon="call-outline" title={testing ? 'Звоню…' : 'Тестовый звонок'}
+          subtitle="Проверить, что звонок дойдёт до телефона и вы услышите звук" onPress={testCall} />
       </ListGroup>
 
       <SectionTitle>Безопасность</SectionTitle>

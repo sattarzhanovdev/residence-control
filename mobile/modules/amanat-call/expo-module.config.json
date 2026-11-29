@@ -1,0 +1,10 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["AmanatCallModule"],
+    "appDelegateSubscribers": ["AmanatCallAppDelegate"]
+  },
+  "android": {
+    "modules": ["kg.amanat.call.AmanatCallModule"]
+  }
+}

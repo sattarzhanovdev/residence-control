@@ -63,6 +63,8 @@ export type Invoice = {
 export type PayAction = { paymentId: string; action: { type: 'redirect' | 'qr'; url?: string; qr?: string } };
 export type PaymentStatus = { id: string; status: 'pending' | 'succeeded' | 'failed' | 'cancelled'; amount: number };
 export type HistoryItem = { at: string; door: string; ok: boolean };
+// звонок с домофона: id — дверь (домофон), callId — сам звонок; test — проверочный звонок из профиля
+export type CallInfo = { id: string | null; name: string; callId: string; test?: boolean };
 
 export const api = {
   config: () => request<{ name: string; providers: { id: string; title: string }[] }>('GET', '/api/app/config'),
@@ -75,6 +77,21 @@ export const api = {
   pay: (id: number, provider: string) => request<PayAction>('POST', `/api/app/invoices/${id}/pay`, { provider }),
   payment: (id: string) => request<PaymentStatus>('GET', `/api/app/payments/${id}`),
   history: () => request<HistoryItem[]>('GET', '/api/app/history'),
+  call: () => request<{ ringing: CallInfo | null; onCall: CallInfo | null }>('GET', '/api/app/call'),
+  hangup: (callId: string, opened = false) => request<{ ok: true }>('POST', `/api/app/calls/${callId}/hangup`, opened ? { opened: true } : {}),
+  testCall: () => request<{ call: { id: string } }>('POST', '/api/app/call/test'),
+  pushRegister: (token: string, platform: string) => request<{ ok: true }>('POST', '/api/app/push', { token, platform }),
+  pushUnregister: (token: string) => request<{ ok: true }>('DELETE', '/api/app/push', { token }),
+  // страница разговора (SIP, микрофон, видео) — та же, что у веб-приложения; открываем её во встроенном браузере
+  async callPageUrl(c: CallInfo): Promise<string> {
+    const token = (await tokenStore.get()) || '';
+    return `${API_URL}/app/call.html#call=${encodeURIComponent(c.callId)}&token=${encodeURIComponent(token)}&door=${encodeURIComponent(c.name)}`;
+  },
+  // живое видео с домофона (WebRTC через сервер) + «Говорить» и «Открыть» — страница сервера во встроенном браузере
+  async livePageUrl(doorId: string): Promise<string> {
+    const token = (await tokenStore.get()) || '';
+    return `${API_URL}/app/live.html#door=${encodeURIComponent(doorId)}&token=${encodeURIComponent(token)}`;
+  },
   changePassword: (current: string, next: string) => request<{ ok: true }>('POST', '/api/app/password', { current, next }),
 
   // снимок камеры — как data: URI (работает и на телефоне, и в вебе)

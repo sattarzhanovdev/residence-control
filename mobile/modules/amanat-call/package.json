@@ -1,0 +1,8 @@
+{
+  "name": "amanat-call",
+  "version": "1.0.0",
+  "description": "Входящий звонок с домофона как настоящий звонок: CallKit + PushKit (iOS), полноэкранный звонок по FCM (Android)",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "private": true
+}
